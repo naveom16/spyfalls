@@ -9,31 +9,113 @@
   <script src="https://cdn.tailwindcss.com"></script>
   
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;900&display=swap');
-    
+    @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700;900&family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700;900&display=swap');
+
+    :root {
+      --bg: #0a0c0e;
+      --panel: #14171c;
+      --panel-alt: #1b1f26;
+      --panel-inset: #0f1216;
+      --line: #2b3038;
+      --line-soft: #21252c;
+      --gold: #c9a24b;
+      --gold-soft: #e4c77a;
+      --ink: #ece8df;
+      --ink-dim: #8d94a0;
+      --ink-faint: #5b6169;
+      --danger: #c0453d;
+      --danger-soft: #e2837c;
+      --danger-glow: rgba(192, 69, 61, 0.25);
+      --safe: #4c9c8b;
+      --safe-soft: #8fd0c1;
+      --safe-glow: rgba(76, 156, 139, 0.22);
+    }
+
     body {
       font-family: 'Inter', sans-serif;
+      background-color: var(--bg);
+      color: var(--ink);
+      background-image: radial-gradient(ellipse 70% 45% at 50% -8%, rgba(201, 162, 75, 0.10), transparent 60%);
+      background-attachment: fixed;
     }
+
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background-image:
+        repeating-linear-gradient(0deg, rgba(201, 162, 75, 0.035) 0px, rgba(201, 162, 75, 0.035) 1px, transparent 1px, transparent 42px),
+        repeating-linear-gradient(90deg, rgba(201, 162, 75, 0.035) 0px, rgba(201, 162, 75, 0.035) 1px, transparent 1px, transparent 42px);
+      opacity: 0.6;
+    }
+
+    body > * { position: relative; z-index: 1; }
+
+    .font-display { font-family: 'Space Grotesk', 'Inter', sans-serif; }
+    .font-mono { font-family: 'JetBrains Mono', monospace; }
+
+    .label-mono {
+      font-family: 'JetBrains Mono', monospace;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+    }
+
+    /* Corner-bracket "viewfinder" frame — signature motif */
+    .corner-frame { position: relative; }
+    .corner-frame::before,
+    .corner-frame::after,
+    .corner-frame .cf-tr,
+    .corner-frame .cf-bl {
+      content: '';
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      pointer-events: none;
+    }
+    .corner-frame::before { top: -1px; left: -1px; border-top: 2px solid var(--gold); border-left: 2px solid var(--gold); }
+    .corner-frame::after { bottom: -1px; right: -1px; border-bottom: 2px solid var(--gold); border-right: 2px solid var(--gold); }
+    .corner-frame .cf-tr { top: -1px; right: -1px; border-top: 2px solid var(--gold); border-right: 2px solid var(--gold); }
+    .corner-frame .cf-bl { bottom: -1px; left: -1px; border-bottom: 2px solid var(--gold); border-left: 2px solid var(--gold); }
+
+    .stamp {
+      font-family: 'JetBrains Mono', monospace;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      border: 1.5px solid currentColor;
+      border-radius: 3px;
+      padding: 3px 10px;
+      display: inline-block;
+      transform: rotate(-2deg);
+    }
+
+    ::selection { background: var(--gold); color: #14171c; }
 
     /* Card Flip Animations */
     .perspective-1000 { perspective: 1000px; }
     .transform-style-preserve-3d { transform-style: preserve-3d; }
     .backface-hidden { backface-visibility: hidden; }
     .rotate-y-180 { transform: rotateY(180deg); }
-    
+
     /* Error Toast Transition */
     .fade-in { animation: fadeIn 0.3s ease-in-out; }
     @keyframes fadeIn {
       from { opacity: 0; transform: translateY(-10px); }
       to { opacity: 1; transform: translateY(0); }
     }
+
+    @keyframes scan {
+      0% { transform: translateY(-100%); }
+      100% { transform: translateY(100%); }
+    }
   </style>
 </head>
-<body class="bg-gray-900 text-white min-h-screen selection:bg-red-500 selection:text-white flex flex-col relative">
+<body class="text-[var(--ink)] min-h-screen selection:bg-[var(--gold)] selection:text-[#14171c] flex flex-col relative">
 
   <!-- Global Error Message Container -->
   <div id="error-container" class="fixed top-4 left-1/2 transform -translate-x-1/2 z-50 hidden w-full max-w-md px-4">
-    <div id="error-message" class="bg-red-500/90 border border-red-500 text-white px-4 py-3 rounded-lg shadow-xl text-center text-sm font-medium backdrop-blur-sm fade-in">
+    <div id="error-message" class="bg-[var(--danger)]/95 border border-[var(--danger-soft)]/60 text-white px-4 py-3 rounded-lg shadow-[0_10px_30px_-8px_var(--danger-glow)] text-center text-sm font-medium backdrop-blur-sm fade-in label-mono tracking-normal">
       ข้อความแสดงข้อผิดพลาด
     </div>
   </div>
@@ -41,58 +123,67 @@
   <!-- VIEW: LOADING -->
   <div id="view-loading" class="flex-grow flex items-center justify-center">
     <div class="text-center">
-      <div class="animate-pulse text-2xl font-bold tracking-widest text-red-500 mb-4">LOADING...</div>
-      <p id="loading-status" class="text-gray-500 text-sm">กำลังเชื่อมต่อกับ Firebase...</p>
+      <div class="relative inline-block mb-5 px-6 py-2 border border-[var(--line)] rounded overflow-hidden">
+        <div class="absolute inset-x-0 h-8 bg-gradient-to-b from-transparent via-[var(--gold)]/20 to-transparent" style="animation: scan 1.8s linear infinite;"></div>
+        <div class="font-display text-2xl font-black tracking-widest text-[var(--gold-soft)] relative">SPYFALL</div>
+      </div>
+      <p id="loading-status" class="text-[var(--ink-dim)] text-sm label-mono">กำลังเชื่อมต่อกับ Firebase...</p>
     </div>
   </div>
 
   <!-- VIEW: HOME -->
   <div id="view-home" class="hidden flex-grow flex items-center justify-center p-4">
-    <div class="max-w-md w-full space-y-8 bg-gray-800 p-8 rounded-2xl shadow-2xl border border-gray-700">
+    <div class="corner-frame max-w-md w-full space-y-8 bg-[var(--panel)] p-8 rounded-lg shadow-[0_25px_60px_-15px_rgba(0,0,0,0.6)] border border-[var(--line)]">
+      <span class="cf-tr"></span><span class="cf-bl"></span>
       <div class="text-center">
-        <h1 class="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-red-500 to-orange-500 tracking-tighter mb-2">
+        <span class="stamp text-[10px] text-[var(--gold)]/80 mb-3">Case File · Classified</span>
+        <h1 class="font-display text-6xl font-black text-[var(--gold-soft)] tracking-tighter mt-3 mb-2">
           SPYFALL
         </h1>
-        <p class="text-gray-400 font-light">ค้นหาสายลับที่ซ่อนตัวอยู่ หรือเนียนไปกับพวกเขา</p>
+        <p class="text-[var(--ink-dim)] font-light">ค้นหาสายลับที่ซ่อนตัวอยู่ หรือเนียนไปกับพวกเขา</p>
       </div>
 
       <div class="space-y-6">
+        <div id="rejoin-section" class="hidden bg-[var(--safe)]/10 border border-[var(--safe)]/40 rounded-lg p-4 space-y-3">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-[var(--safe-soft)] animate-pulse"></span>
+            <p class="label-mono text-xs text-[var(--safe-soft)]">พบห้องที่ยังเปิดอยู่</p>
+          </div>
+          <p id="rejoin-room-code-display" class="text-center text-[var(--ink)] text-sm font-mono"></p>
+          <button
+            id="btn-rejoin-room"
+            class="w-full bg-[var(--safe)] hover:bg-[var(--safe-soft)] text-[#0c1a17] font-bold py-3 px-4 rounded-lg shadow-lg transform transition active:scale-95"
+          >
+            เข้าร่วมห้องเดิม (Rejoin Room)
+          </button>
+        </div>
+
         <div>
-          <label class="block text-sm font-medium text-gray-400 mb-1">ชื่อผู้เล่นของคุณ</label>
+          <label class="block label-mono text-xs text-[var(--ink-dim)] mb-2">ชื่อผู้เล่นของคุณ</label>
           <input
             type="text"
             id="input-player-name"
             placeholder="ป้อนชื่อของคุณ..."
-            class="w-full bg-gray-900 border border-gray-700 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-red-500 transition-all placeholder-gray-600"
+            class="w-full bg-[var(--panel-inset)] border border-[var(--line)] rounded-lg px-4 py-3 focus:outline-none focus:ring-1 focus:ring-[var(--gold)] focus:border-[var(--gold)] transition-all placeholder-[var(--ink-faint)]"
           />
         </div>
         
         <button
           id="btn-create-room"
-          class="w-full bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white font-bold py-3 px-4 rounded-xl shadow-lg transform transition active:scale-95"
+          class="w-full bg-[var(--gold)] hover:bg-[var(--gold-soft)] text-[#14171c] font-bold py-3 px-4 rounded-lg shadow-lg transform transition active:scale-95 tracking-wide"
         >
           สร้างห้องใหม่ (Create Room)
         </button>
 
-        <div id="rejoin-section" class="hidden">
-          <button
-            id="btn-rejoin-room"
-            class="w-full bg-gradient-to-r from-green-600 to-green-700 hover:from-green-500 hover:to-green-600 text-white font-bold py-3 px-4 rounded-xl shadow-lg transform transition active:scale-95"
-          >
-            เข้าร่วมห้องเดิม (Rejoin Room)
-          </button>
-          <p id="rejoin-room-code-display" class="text-center text-gray-400 text-sm mt-2"></p>
-        </div>
-
-        <div id="firebase-warning" class="hidden bg-yellow-900/30 border border-yellow-600 text-yellow-200 text-xs p-3 rounded-xl text-center">
+        <div id="firebase-warning" class="hidden bg-[var(--gold)]/10 border border-[var(--gold)]/40 text-[var(--gold-soft)] text-xs p-3 rounded-lg text-center">
           <p class="font-medium mb-1"> Firebase ยังไม่พร้อมใช้งาน </p>
-          <p class="text-yellow-300/80">กรุณาตั้งค่าโปรเจกต์ Firebase ของคุณตามขั้นตอนในคอมเมนต์</p>
+          <p class="text-[var(--gold-soft)]/70">กรุณาตั้งค่าโปรเจกต์ Firebase ของคุณตามขั้นตอนในคอมเมนต์</p>
         </div>
 
         <div class="relative flex items-center py-2">
-          <div class="flex-grow border-t border-gray-700"></div>
-          <span class="flex-shrink-0 mx-4 text-gray-500 text-sm">หรือ</span>
-          <div class="flex-grow border-t border-gray-700"></div>
+          <div class="flex-grow border-t border-[var(--line)]"></div>
+          <span class="flex-shrink-0 mx-4 text-[var(--ink-faint)] text-xs label-mono">หรือ</span>
+          <div class="flex-grow border-t border-[var(--line)]"></div>
         </div>
 
         <form id="form-join-room" class="space-y-3">
@@ -101,11 +192,11 @@
             id="input-room-code"
             placeholder="รหัสห้อง 4 หลัก (เช่น ABCD)"
             maxlength="4"
-            class="w-full bg-gray-900 border border-gray-700 rounded-xl px-4 py-3 text-center uppercase tracking-widest focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all placeholder-gray-600 font-bold"
+            class="w-full bg-[var(--panel-inset)] border border-[var(--line)] rounded-lg px-4 py-3 text-center uppercase tracking-[0.3em] focus:outline-none focus:ring-1 focus:ring-[var(--gold)] focus:border-[var(--gold)] transition-all placeholder-[var(--ink-faint)] font-mono font-bold placeholder:tracking-normal placeholder:font-normal"
           />
           <button
             type="submit"
-            class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 px-4 rounded-xl shadow-lg transform transition active:scale-95"
+            class="w-full bg-transparent hover:bg-[var(--panel-alt)] text-[var(--ink)] font-bold py-3 px-4 rounded-lg shadow-lg border border-[var(--line)] hover:border-[var(--gold)]/50 transform transition active:scale-95"
           >
             เข้าร่วมห้อง (Join Room)
           </button>
@@ -117,25 +208,26 @@
   <!-- VIEW: LOBBY -->
   <div id="view-lobby" class="hidden flex-grow flex-col p-4 md:p-8">
     <div class="max-w-2xl w-full mx-auto space-y-6">
-      <div class="bg-gray-800 rounded-2xl p-6 border border-gray-700 flex flex-col sm:flex-row justify-between items-center gap-4 shadow-xl">
+      <div class="corner-frame bg-[var(--panel)] rounded-lg p-6 border border-[var(--line)] flex flex-col sm:flex-row justify-between items-center gap-4 shadow-xl">
+        <span class="cf-tr"></span><span class="cf-bl"></span>
         <div>
-          <p class="text-gray-400 text-sm font-medium uppercase tracking-wider mb-1">รหัสห้อง (Room Code)</p>
-          <h2 id="lobby-room-code" class="text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-500 tracking-widest">
+          <p class="label-mono text-[var(--ink-dim)] text-xs mb-1">รหัสห้อง (Room Code)</p>
+          <h2 id="lobby-room-code" class="font-mono text-4xl font-bold text-[var(--gold-soft)] tracking-[0.2em]">
             -
           </h2>
         </div>
         <button 
           id="btn-leave-room-lobby"
-          class="text-gray-400 hover:text-white underline text-sm transition"
+          class="text-[var(--ink-dim)] hover:text-[var(--danger-soft)] underline text-sm transition"
         >
           ออกจากการห้อง
         </button>
       </div>
 
-      <div class="bg-gray-800 rounded-2xl p-6 border border-gray-700 shadow-xl">
-        <h3 class="text-xl font-bold mb-4 flex items-center justify-between">
+      <div class="bg-[var(--panel)] rounded-lg p-6 border border-[var(--line)] shadow-xl">
+        <h3 class="text-xl font-bold mb-4 flex items-center justify-between font-display">
           <span>ผู้เล่นในห้อง</span>
-          <span id="lobby-player-count" class="bg-gray-700 text-gray-300 text-sm px-3 py-1 rounded-full">
+          <span id="lobby-player-count" class="bg-[var(--panel-alt)] text-[var(--ink-dim)] text-xs label-mono px-3 py-1 rounded-full border border-[var(--line)]">
             0 คน
           </span>
         </h3>
@@ -143,36 +235,36 @@
           <!-- Players injected here via JS -->
         </ul>
 
-        <div class="mb-6 p-4 bg-gray-900 rounded-xl border border-gray-700">
-          <h4 class="text-sm font-bold text-gray-400 mb-3 uppercase tracking-wider">ตั้งค่าเกม</h4>
+        <div class="mb-6 p-4 bg-[var(--panel-inset)] rounded-lg border border-[var(--line)]">
+          <h4 class="label-mono text-xs text-[var(--ink-dim)] mb-3">ตั้งค่าเกม</h4>
           <div class="flex items-center justify-between">
-            <span class="text-gray-300">เวลาต่อรอบ:</span>
+            <span class="text-[var(--ink)]">เวลาต่อรอบ:</span>
             
             <!-- Host Controls -->
-            <select id="lobby-settings-duration" class="hidden bg-gray-800 border border-gray-600 text-white text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 p-2 outline-none">
+            <select id="lobby-settings-duration" class="hidden bg-[var(--panel-alt)] border border-[var(--line)] text-[var(--ink)] text-sm rounded-lg focus:ring-1 focus:ring-[var(--gold)] focus:border-[var(--gold)] p-2 outline-none">
               <option value="5">5 นาที</option>
               <option value="8">8 นาที</option>
               <option value="10">10 นาที</option>
             </select>
             
             <!-- Guest View -->
-            <span id="lobby-settings-duration-text" class="hidden text-white font-bold">8 นาที</span>
+            <span id="lobby-settings-duration-text" class="hidden text-[var(--gold-soft)] font-mono font-bold">8 นาที</span>
           </div>
         </div>
 
         <div id="lobby-host-controls" class="hidden">
           <button
             id="btn-start-game"
-            class="w-full bg-gradient-to-r from-red-600 to-orange-500 hover:from-red-500 hover:to-orange-400 text-white font-bold py-4 rounded-xl shadow-[0_0_20px_rgba(239,68,68,0.3)] transform transition active:scale-95 text-lg"
+            class="w-full bg-[var(--gold)] hover:bg-[var(--gold-soft)] text-[#14171c] font-bold py-4 rounded-lg shadow-[0_0_25px_-5px_var(--gold)] transform transition active:scale-95 text-lg tracking-wide"
           >
             เริ่มเกม (Start Game)
           </button>
         </div>
         
-        <div id="lobby-guest-controls" class="hidden text-center p-4 bg-gray-900 rounded-xl border border-gray-700">
+        <div id="lobby-guest-controls" class="hidden text-center p-4 bg-[var(--panel-inset)] rounded-lg border border-[var(--line)]">
           <div class="animate-pulse flex flex-col items-center">
-            <div class="h-2 w-24 bg-gray-600 rounded mb-2"></div>
-            <span class="text-gray-400 text-sm">รอหัวหน้าห้องกดเริ่มเกม...</span>
+            <div class="h-2 w-24 bg-[var(--line)] rounded mb-2"></div>
+            <span class="text-[var(--ink-dim)] text-sm label-mono">รอหัวหน้าห้องกดเริ่มเกม...</span>
           </div>
         </div>
       </div>
@@ -184,23 +276,23 @@
     <div class="max-w-2xl w-full mx-auto space-y-6">
       
       <!-- Header & Timer -->
-      <div class="flex justify-between items-center bg-gray-800 p-4 rounded-2xl border border-gray-700 shadow-md">
+      <div class="flex justify-between items-center bg-[var(--panel)] p-4 rounded-lg border border-[var(--line)] shadow-md">
         <div>
-          <span class="text-gray-400 text-xs uppercase tracking-widest block">Time Left</span>
-          <span id="playing-timer" class="text-3xl font-black tabular-nums text-white">
+          <span class="label-mono text-[var(--ink-dim)] text-xs block mb-1">Time Left</span>
+          <span id="playing-timer" class="font-mono text-3xl font-black tabular-nums text-white">
             08:00
           </span>
         </div>
         <div class="flex gap-2">
           <button
             id="btn-start-voting"
-            class="bg-yellow-600 hover:bg-yellow-500 text-sm text-white font-medium py-2 px-4 rounded-lg transition"
+            class="bg-[var(--gold)]/15 hover:bg-[var(--gold)]/25 border border-[var(--gold)]/40 text-sm text-[var(--gold-soft)] font-medium py-2 px-4 rounded-lg transition"
           >
-            ขอโหวด
+            ขอโหวต
           </button>
           <button
             id="btn-end-game"
-            class="bg-gray-700 hover:bg-gray-600 text-sm text-white font-medium py-2 px-4 rounded-lg transition"
+            class="bg-[var(--panel-alt)] hover:bg-[var(--line)] border border-[var(--line)] text-sm text-[var(--ink)] font-medium py-2 px-4 rounded-lg transition"
           >
             โหวต / จบเกม
           </button>
@@ -210,22 +302,23 @@
       <!-- Secret Role Card -->
       <div 
         id="playing-card"
-        class="relative w-full aspect-[4/3] sm:aspect-[21/9] perspective-1000 cursor-pointer"
+        class="corner-frame relative w-full aspect-[4/3] sm:aspect-[21/9] perspective-1000 cursor-pointer"
       >
+        <span class="cf-tr"></span><span class="cf-bl"></span>
         <div id="playing-card-inner" class="w-full h-full transition-all duration-500 transform-style-preserve-3d">
           
           <!-- Card Front (Hidden) -->
-          <div class="absolute w-full h-full backface-hidden bg-gradient-to-br from-gray-800 to-gray-900 rounded-2xl border border-gray-700 shadow-2xl flex flex-col items-center justify-center p-6 text-center">
-            <svg class="w-16 h-16 text-gray-600 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <div class="absolute w-full h-full backface-hidden bg-[var(--panel)] rounded-lg border border-[var(--line)] shadow-2xl flex flex-col items-center justify-center p-6 text-center">
+            <svg class="w-16 h-16 text-[var(--ink-faint)] mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
             </svg>
-            <h3 class="text-xl font-bold text-gray-300">แตะเพื่อดูบทบาทของคุณ</h3>
-            <p class="text-sm text-gray-500 mt-2">(ระวังอย่าให้คนอื่นเห็น! แตะอีกครั้งเพื่อซ่อน)</p>
+            <h3 class="text-xl font-bold text-[var(--ink-dim)] font-display">แตะเพื่อดูบทบาทของคุณ</h3>
+            <p class="text-sm text-[var(--ink-faint)] mt-2 label-mono">ระวังอย่าให้คนอื่นเห็น! แตะอีกครั้งเพื่อซ่อน</p>
           </div>
 
           <!-- Card Back (Revealed) -->
-          <div id="playing-card-revealed" class="absolute w-full h-full backface-hidden rotate-y-180 bg-gray-800 rounded-2xl border shadow-2xl flex flex-col items-center justify-center p-6 text-center overflow-hidden">
+          <div id="playing-card-revealed" class="absolute w-full h-full backface-hidden rotate-y-180 bg-[var(--panel)] rounded-lg border shadow-2xl flex flex-col items-center justify-center p-6 text-center overflow-hidden">
              <!-- Injected via JS based on role -->
           </div>
         </div>
@@ -233,16 +326,16 @@
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <!-- Players Reference -->
-        <div class="bg-gray-800 p-5 rounded-2xl border border-gray-700">
-          <h4 class="text-sm font-bold text-gray-400 uppercase tracking-wider mb-3">รายชื่อผู้เล่นเพื่อสอบถาม</h4>
-          <div id="playing-player-list" class="flex flex-wrap gap-2">
+        <div class="bg-[var(--panel)] p-5 rounded-lg border border-[var(--line)]">
+          <h4 class="label-mono text-xs text-[var(--ink-dim)] mb-3">รายชื่อผู้เล่นเพื่อสอบถาม</h4>
+          <ul id="playing-player-list" class="space-y-2">
             <!-- Injected via JS -->
-          </div>
+          </ul>
         </div>
 
         <!-- Locations Reference -->
-        <div class="bg-gray-800 p-5 rounded-2xl border border-gray-700">
-          <h4 class="text-sm font-bold text-gray-400 uppercase tracking-wider mb-3">สถานที่ทั้งหมดที่เป็นไปได้</h4>
+        <div class="bg-[var(--panel)] p-5 rounded-lg border border-[var(--line)]">
+          <h4 class="label-mono text-xs text-[var(--ink-dim)] mb-3">สถานที่ทั้งหมดที่เป็นไปได้</h4>
           <div id="playing-location-list" class="flex flex-wrap gap-2">
             <!-- Injected via JS -->
           </div>
@@ -254,14 +347,14 @@
   <!-- VIEW: VOTING -->
   <div id="view-voting" class="hidden flex-grow flex-col p-4 md:p-8">
     <div class="max-w-2xl w-full mx-auto space-y-6">
-      <div class="bg-gray-800 rounded-2xl p-6 border border-gray-700 shadow-xl">
-        <h3 class="text-xl font-bold mb-4 text-center">โหวดผู้เล่นที่คุณสงสัยว่าเป็นสายลับ</h3>
-        <p id="voting-status" class="text-gray-400 text-sm text-center mb-4"></p>
+      <div class="bg-[var(--panel)] rounded-lg p-6 border border-[var(--line)] shadow-xl">
+        <h3 class="text-xl font-bold mb-4 text-center font-display">โหวตผู้เล่นที่คุณสงสัยว่าเป็นสายลับ</h3>
+        <p id="voting-status" class="text-[var(--ink-dim)] text-sm text-center mb-4 label-mono"></p>
         <ul id="voting-player-list" class="space-y-2 mb-6">
           <!-- Players injected here via JS -->
         </ul>
         <div id="voting-results" class="hidden">
-          <h4 class="text-lg font-bold mb-3">ผลโหวด</h4>
+          <h4 class="text-lg font-bold mb-3 font-display">ผลโหวต</h4>
           <div id="voting-results-list" class="space-y-2"></div>
         </div>
       </div>
@@ -269,52 +362,57 @@
   </div>
 
   <!-- VIEW: RESULTS -->
-  <div id="view-results" class="hidden flex-grow flex-col p-4 md:p-8 items-center justify-center">
-    <div class="max-w-xl w-full space-y-8 bg-gray-800 p-8 rounded-3xl shadow-[0_0_40px_rgba(0,0,0,0.5)] border border-gray-700 text-center relative overflow-hidden">
-      
-      <!-- Decorative Background Elements -->
-      <div class="absolute -top-24 -right-24 w-48 h-48 bg-red-500 rounded-full mix-blend-multiply filter blur-3xl opacity-20"></div>
-      <div class="absolute -bottom-24 -left-24 w-48 h-48 bg-blue-500 rounded-full mix-blend-multiply filter blur-3xl opacity-20"></div>
+  <div id="view-results" class="hidden flex-grow flex flex-col p-4 md:p-8 items-center justify-center">
+    <div class="corner-frame max-w-xl w-full mx-auto space-y-8 bg-[var(--panel)] p-8 rounded-lg shadow-[0_0_50px_rgba(0,0,0,0.55)] border border-[var(--line)] text-center relative overflow-hidden">
+      <span class="cf-tr"></span><span class="cf-bl"></span>
 
-      <h2 class="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-red-500 to-orange-500 tracking-tighter relative z-10">
+      <!-- Decorative Background Elements -->
+      <div class="absolute -top-24 -right-24 w-48 h-48 bg-[var(--danger)] rounded-full mix-blend-overlay filter blur-3xl opacity-20"></div>
+      <div class="absolute -bottom-24 -left-24 w-48 h-48 bg-[var(--gold)] rounded-full mix-blend-overlay filter blur-3xl opacity-20"></div>
+
+      <div class="relative z-10">
+        <span class="stamp text-[10px] text-[var(--gold)]/80">Case Closed</span>
+      </div>
+
+      <h2 class="font-display text-5xl font-black text-[var(--gold-soft)] tracking-tighter relative z-10">
         จบเกม!
       </h2>
 
       <div class="space-y-6 relative z-10 py-4">
-        <div class="bg-gray-900/50 p-6 rounded-2xl border border-gray-700/50">
-          <p class="text-gray-400 text-sm uppercase tracking-widest mb-2">สถานที่ที่แท้จริงคือ</p>
-          <p id="results-location" class="text-3xl font-bold text-blue-400">-</p>
+        <div class="bg-[var(--panel-inset)]/70 p-6 rounded-lg border border-[var(--line)]">
+          <p class="label-mono text-[var(--ink-dim)] text-xs mb-2">สถานที่ที่แท้จริงคือ</p>
+          <p id="results-location" class="text-3xl font-bold text-[var(--safe-soft)]">-</p>
         </div>
 
-        <div class="bg-red-900/20 p-6 rounded-2xl border border-red-900/50">
-          <p class="text-red-400/80 text-sm uppercase tracking-widest mb-2">สายลับในตานี้คือ...</p>
-          <p id="results-spy" class="text-4xl font-black text-red-500">-</p>
+        <div class="bg-[var(--danger)]/10 p-6 rounded-lg border border-[var(--danger)]/40">
+          <p class="label-mono text-[var(--danger-soft)]/80 text-xs mb-2">สายลับในตานี้คือ...</p>
+          <p id="results-spy" class="text-4xl font-black text-[var(--danger-soft)] font-display">-</p>
         </div>
       </div>
 
       <div class="pt-4 flex flex-col sm:flex-row gap-4 relative z-10">
         <button
           id="btn-play-again"
-          class="hidden flex-1 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold py-4 px-6 rounded-xl shadow-lg transform transition active:scale-95"
+          class="hidden flex-1 bg-[var(--gold)] hover:bg-[var(--gold-soft)] text-[#14171c] font-bold py-4 px-6 rounded-lg shadow-lg transform transition active:scale-95"
         >
           เล่นอีกรอบ (Play Again)
         </button>
         <button
           id="btn-leave-room-results"
-          class="flex-1 bg-gray-700 hover:bg-gray-600 text-white font-bold py-4 px-6 rounded-xl shadow-lg transform transition active:scale-95"
+          class="flex-1 bg-[var(--panel-alt)] hover:bg-[var(--line)] border border-[var(--line)] text-[var(--ink)] font-bold py-4 px-6 rounded-lg shadow-lg transform transition active:scale-95"
         >
           กลับหน้าแรก
         </button>
       </div>
       
-      <p id="results-guest-msg" class="hidden text-gray-500 text-sm mt-4 relative z-10">รอหัวหน้าห้องกดเล่นอีกรอบ...</p>
+      <p id="results-guest-msg" class="hidden text-[var(--ink-faint)] text-sm mt-4 relative z-10 label-mono">รอหัวหน้าห้องกดเล่นอีกรอบ...</p>
     </div>
   </div>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, setDoc, getDoc, updateDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getFirestore, doc, setDoc, getDoc, updateDoc, onSnapshot, collection, deleteField } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     // --- Firebase Configuration ---
     // วิธีตั้งค่า Firebase (Setup Firebase):
@@ -537,6 +635,7 @@
           hostId: uid,
           location: '',
           endTime: null,
+          lastLocation: '',
           votes: {},
           votingActive: false,
           settings: { duration: 8 },
@@ -616,6 +715,23 @@
       updateFirebaseWarning();
     }
 
+    async function kickPlayer(targetUid) {
+      if (!currentRoomCode || !db) return;
+      const roomRef = doc(db, 'spyfall_rooms', currentRoomCode);
+      try {
+        await updateDoc(roomRef, {
+          [`players.${targetUid}`]: deleteField()
+        });
+      } catch (err) {
+        console.error("Kick player error:", err);
+        showError("เตะผู้เล่นไม่สำเร็จ");
+      }
+    }
+
+    window.kickPlayer = function(targetUid) {
+      kickPlayer(targetUid);
+    };
+
     document.getElementById('lobby-settings-duration').addEventListener('change', async (e) => {
       if (!currentRoomCode || !db) return;
       const roomRef = doc(db, 'spyfall_rooms', currentRoomCode);
@@ -629,7 +745,13 @@
       // เปลี่ยนค่าจาก 3 เป็นจำนวนผู้เล่นขั้นต่ำที่ต้องการ (เช่น < 2 สำหรับ 2 คน)
 
       const locationsList = Object.keys(LOCATIONS);
-      const randomLocation = locationsList[Math.floor(Math.random() * locationsList.length)];
+      const excludedLocation = currentRoomData.lastLocation;
+      let availableLocations = locationsList;
+      if (excludedLocation && locationsList.length > 1) {
+        availableLocations = locationsList.filter(l => l !== excludedLocation);
+      }
+      const randomLocation = availableLocations[Math.floor(Math.random() * availableLocations.length)];
+
       const rolesForLocation = [...LOCATIONS[randomLocation]];
       for (let i = rolesForLocation.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -641,16 +763,24 @@
 
       const updatedPlayers = {};
       let roleIndex = 0;
+      const nonSpyCount = playerIds.length - 1;
 
       playerIds.forEach(id => {
         const p = currentRoomData.players[id];
         if (id === spyId) {
           updatedPlayers[`players.${id}`] = { ...p, isSpy: true, role: 'Spy', location: 'Unknown', lastOnline: Date.now() };
         } else {
+          let role;
+          if (roleIndex < rolesForLocation.length) {
+            role = rolesForLocation[roleIndex];
+          } else {
+            const backupLocation = LOCATIONS[locationsList[Math.floor(Math.random() * locationsList.length)]];
+            role = backupLocation[(roleIndex - rolesForLocation.length) % backupLocation.length];
+          }
           updatedPlayers[`players.${id}`] = { 
             ...p, 
             isSpy: false, 
-            role: rolesForLocation[roleIndex % rolesForLocation.length], 
+            role: role, 
             location: randomLocation,
             lastOnline: Date.now()
           };
@@ -666,6 +796,7 @@
         await updateDoc(roomRef, {
           state: 'playing',
           location: randomLocation,
+          lastLocation: randomLocation,
           endTime: endTime,
           ...updatedPlayers
         });
@@ -704,6 +835,7 @@
       await updateDoc(roomRef, {
         state: 'lobby',
         location: '',
+        lastLocation: '',
         endTime: null,
         votes: {},
         votingActive: false,
@@ -719,6 +851,12 @@
     function updateUIBasedOnRoomState() {
       if (!currentRoomData || !currentUser) return;
       
+      if (!currentRoomData.players[currentUser.uid]) {
+        showError("คุณถูกเตะออกจากห้อง");
+        leaveRoom();
+        return;
+      }
+      
       const state = currentRoomData.state;
       const isHost = currentRoomData.hostId === currentUser.uid;
       const playersList = Object.values(currentRoomData.players);
@@ -731,19 +869,26 @@
         document.getElementById('lobby-player-count').textContent = `${playersList.length} คน`;
         
         // Render player list with online status
+        const playersEntries = Object.entries(currentRoomData.players);
         const ul = document.getElementById('lobby-player-list');
-        ul.innerHTML = playersList.map(p => {
+        ul.innerHTML = playersEntries.map(([uid, p]) => {
           const online = isUserOnline(p);
           const isMe = p.name === (myData ? myData.name : '');
+          const isHostPlayer = currentRoomData.hostId === uid;
           return `
-            <li class="flex items-center space-x-3 bg-gray-900 p-3 rounded-xl border border-gray-700">
-              <div class="w-8 h-8 rounded-full bg-gradient-to-br from-gray-700 to-gray-600 flex items-center justify-center font-bold text-sm">
+            <li class="flex items-center space-x-3 bg-[var(--panel-inset)] p-3 rounded-lg border border-[var(--line)]">
+              <div class="w-8 h-8 rounded-full bg-[var(--panel-alt)] border border-[var(--line)] flex items-center justify-center font-bold text-sm font-mono text-[var(--gold-soft)]">
                 ${p.name.charAt(0).toUpperCase()}
               </div>
-              <span class="font-medium text-lg">${p.name} ${isMe ? '(คุณ)' : ''}</span>
-              <span class="text-xs px-2 py-0.5 rounded-full ${online ? 'bg-green-900/30 text-green-400' : 'bg-red-900/30 text-red-400'}">
+              <span class="font-medium text-lg flex-1">${p.name} ${isMe ? '(คุณ)' : ''}</span>
+              <span class="text-xs px-2 py-0.5 rounded-full label-mono ${online ? 'bg-[var(--safe)]/15 text-[var(--safe-soft)]' : 'bg-[var(--danger)]/15 text-[var(--danger-soft)]'}">
                 ${online ? 'ออนไลน์' : 'ออฟไลน์'}
               </span>
+              ${isHost && !isHostPlayer ? `
+                <button onclick="window.kickPlayer('${uid}')" class="text-xs bg-[var(--danger)] hover:bg-[var(--danger-soft)] text-white px-2 py-1 rounded transition">
+                  เตะออก
+                </button>
+              ` : ''}
             </li>
           `;
         }).join('');
@@ -787,17 +932,17 @@
             const votedForMe = hasVoted && currentRoomData.players[hasVoted]?.name === p.name;
             const playerId = Object.keys(currentRoomData.players).find(id => currentRoomData.players[id].name === p.name);
             return `
-              <li class="flex items-center justify-between bg-gray-900 p-3 rounded-xl border ${isMe ? 'border-gray-600' : 'border-gray-700'}">
+              <li class="flex items-center justify-between bg-[var(--panel-inset)] p-3 rounded-lg border ${isMe ? 'border-[var(--gold)]/40' : 'border-[var(--line)]'}">
                 <div class="flex items-center space-x-3">
-                  <div class="w-8 h-8 rounded-full bg-gradient-to-br from-gray-700 to-gray-600 flex items-center justify-center font-bold text-sm">
+                  <div class="w-8 h-8 rounded-full bg-[var(--panel-alt)] border border-[var(--line)] flex items-center justify-center font-bold text-sm font-mono text-[var(--gold-soft)]">
                     ${p.name.charAt(0).toUpperCase()}
                   </div>
                   <span class="font-medium text-lg">${p.name} ${isMe ? '(คุณ)' : ''}</span>
                 </div>
-                ${hasVoted ? '<span class="text-gray-500 text-sm">✓ โหวตแล้ว</span>' : `
+                ${hasVoted ? '<span class="text-[var(--ink-faint)] text-sm label-mono">✓ โหวตแล้ว</span>' : `
                   <button 
                     onclick="window.submitVote('${playerId}')"
-                    class="bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium py-1.5 px-4 rounded-lg transition"
+                    class="bg-[var(--danger)] hover:bg-[var(--danger-soft)] hover:text-[#14171c] text-white text-sm font-medium py-1.5 px-4 rounded-lg transition"
                   >
                     โหวต
                   </button>
@@ -819,10 +964,10 @@
             resultsList.innerHTML = Object.entries(voteCounts).map(([targetId, voterNames]) => {
               const targetName = currentRoomData.players[targetId]?.name || 'Unknown';
               return `
-                <div class="bg-gray-900 p-3 rounded-xl border border-gray-700">
+                <div class="bg-[var(--panel-inset)] p-3 rounded-lg border border-[var(--line)]">
                   <span class="font-bold text-lg">${targetName}</span>
-                  <span class="text-gray-400 text-sm"> - ${voterNames.length} โหวต</span>
-                  <div class="text-xs text-gray-500 mt-1">
+                  <span class="text-[var(--ink-dim)] text-sm"> - ${voterNames.length} โหวต</span>
+                  <div class="text-xs text-[var(--ink-faint)] mt-1">
                     โหวตโดย: ${voterNames.map(n => n.toLowerCase()).join(', ')}
                   </div>
                 </div>
@@ -853,19 +998,20 @@
         const revealedDiv = document.getElementById('playing-card-revealed');
         if (myData?.isSpy) {
           revealedDiv.innerHTML = `
-            <div class="absolute inset-0 bg-red-900/20 border-2 border-red-500 rounded-2xl flex flex-col items-center justify-center p-6">
-              <h2 class="text-4xl font-black text-red-500 mb-2 uppercase tracking-widest">คุณคือสายลับ!</h2>
-              <p class="text-red-200">พยายามเนียนไปกับคนอื่น และเดาให้ได้ว่าสถานที่คือที่ไหน</p>
+            <div class="absolute inset-0 bg-[var(--danger)]/10 border-2 border-[var(--danger)] rounded-lg flex flex-col items-center justify-center p-6">
+              <span class="stamp text-[10px] text-[var(--danger-soft)] mb-3">Undercover</span>
+              <h2 class="font-display text-4xl font-black text-[var(--danger-soft)] mb-2 uppercase tracking-widest">คุณคือสายลับ!</h2>
+              <p class="text-[var(--ink)]/80">พยายามเนียนไปกับคนอื่น และเดาให้ได้ว่าสถานที่คือที่ไหน</p>
             </div>
           `;
         } else {
           revealedDiv.innerHTML = `
-            <div class="absolute inset-0 bg-blue-900/20 border-2 border-blue-500 rounded-2xl flex flex-col items-center justify-center p-6 text-center">
-              <p class="text-blue-300 text-sm font-medium uppercase tracking-widest mb-1">สถานที่ปัจจุบัน</p>
-              <h2 class="text-3xl font-black text-white mb-4">${myData?.location || ''}</h2>
-              <div class="h-px w-16 bg-blue-500/50 mb-4"></div>
-              <p class="text-blue-300 text-sm font-medium uppercase tracking-widest mb-1">บทบาทของคุณ</p>
-              <h3 class="text-2xl font-bold text-blue-100">${myData?.role || ''}</h3>
+            <div class="absolute inset-0 bg-[var(--safe)]/10 border-2 border-[var(--safe)] rounded-lg flex flex-col items-center justify-center p-6 text-center">
+              <p class="label-mono text-[var(--safe-soft)] text-xs mb-1">สถานที่ปัจจุบัน</p>
+              <h2 class="font-display text-3xl font-black text-white mb-4">${myData?.location || ''}</h2>
+              <div class="h-px w-16 bg-[var(--safe)]/50 mb-4"></div>
+              <p class="label-mono text-[var(--safe-soft)] text-xs mb-1">บทบาทของคุณ</p>
+              <h3 class="text-2xl font-bold text-[var(--safe-soft)]">${myData?.role || ''}</h3>
             </div>
           `;
         }
@@ -874,17 +1020,23 @@
         const myName = myData ? myData.name : '';
         document.getElementById('playing-player-list').innerHTML = playersList.map(p => {
           const online = isUserOnline(p);
+          const isMe = p.name === myName;
           return `
-            <span class="px-3 py-1.5 rounded-lg text-sm font-medium ${p.name === myName ? 'bg-gray-700 text-gray-300' : 'bg-gray-900 border border-gray-700'}">
-              ${p.name} ${p.name === myName ? '(คุณ)' : ''} 
-              <span class="text-xs ${online ? 'text-green-400' : 'text-red-400'}">${online ? '🟢' : '🔴'}</span>
-            </span>
+            <li class="flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg text-sm font-medium ${isMe ? 'bg-[var(--panel-alt)] border border-[var(--gold)]/30' : 'bg-[var(--panel-inset)] border border-[var(--line)]'}">
+              <span class="flex items-center gap-2 min-w-0">
+                <span class="w-7 h-7 shrink-0 rounded-full bg-[var(--panel-alt)] border border-[var(--line)] flex items-center justify-center font-mono text-xs text-[var(--gold-soft)]">
+                  ${p.name.charAt(0).toUpperCase()}
+                </span>
+                <span class="truncate ${isMe ? 'text-[var(--gold-soft)]' : 'text-[var(--ink)]'}">${p.name} ${isMe ? '(คุณ)' : ''}</span>
+              </span>
+              <span class="text-xs shrink-0 label-mono ${online ? 'text-[var(--safe-soft)]' : 'text-[var(--danger-soft)]'}">${online ? '● online' : '○ offline'}</span>
+            </li>
           `;
         }).join('');
 
         // Generate Locations Reference
         document.getElementById('playing-location-list').innerHTML = Object.keys(LOCATIONS).map(loc => `
-          <span class="bg-gray-900 border border-gray-700 px-2 py-1 rounded-md text-xs text-gray-300">
+          <span class="bg-[var(--panel-inset)] border border-[var(--line)] px-2 py-1 rounded-md text-xs text-[var(--ink-dim)]">
             ${loc}
           </span>
         `).join('');
@@ -920,14 +1072,14 @@
         
         if (diff <= 0) {
           timerEl.textContent = '00:00';
-          timerEl.classList.add('text-red-500');
+          timerEl.classList.add('text-[var(--danger-soft)]');
           timerEl.classList.remove('text-white');
           stopTimer();
         } else {
           const m = Math.floor(diff / 60000);
           const s = Math.floor((diff % 60000) / 1000);
           timerEl.textContent = `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-          timerEl.classList.remove('text-red-500');
+          timerEl.classList.remove('text-[var(--danger-soft)]');
           timerEl.classList.add('text-white');
         }
       };
@@ -996,12 +1148,13 @@
         }
 
         const uid = currentUser ? currentUser.uid : localUserId;
+        const existingPlayer = docSnap.data().players?.[uid];
         await updateDoc(roomRef, {
           [`players.${uid}`]: {
             name: playerName,
-            isSpy: false,
-            role: '',
-            location: '',
+            isSpy: existingPlayer ? existingPlayer.isSpy : false,
+            role: existingPlayer ? existingPlayer.role : '',
+            location: existingPlayer ? existingPlayer.location : '',
             lastOnline: Date.now()
           }
         });
