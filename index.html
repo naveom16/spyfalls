@@ -37,8 +37,8 @@
 
   <!-- Firebase & Game Logic -->
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/app.js";
-    import { getFirestore, collection, doc, setDoc, getDoc, updateDoc, onSnapshot, deleteDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firestore.js";
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getFirestore, collection, doc, setDoc, getDoc, updateDoc, onSnapshot, deleteDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
     // ค่า Config ของคุณ
     const firebaseConfig = {
@@ -171,7 +171,6 @@
             return alert('เกมนี้ได้เริ่มไปแล้ว ไม่สามารถเข้าได้');
           }
 
-          // เช็คชื่อซ้ำหรือยัง
           const existingPlayers = roomData.players || [];
           if (!existingPlayers.some(p => p.name === state.playerName)) {
             existingPlayers.push({ name: state.playerName, id: socketId() });
@@ -215,7 +214,6 @@
 
     function renderLobby(data = null) {
       state.screen = 'lobby';
-      // ดึงข้อมูลล่าสุดมาแสดงถ้ามี
       appDiv.innerHTML = `
         <div class="text-center py-4">
           <span class="text-xs uppercase tracking-widest bg-rose-500/10 text-rose-400 font-semibold px-3 py-1 rounded-full border border-rose-500/20">รหัสห้อง: ${state.roomCode}</span>
@@ -265,20 +263,15 @@
           const timeVal = parseInt(document.getElementById('select-time').value);
           const roomRef = doc(db, 'rooms', state.roomCode);
           
-          // สุ่มสถานที่และบทบาท
           const randomLoc = locationsData[Math.floor(Math.random() * locationsData.length)];
-          
-          // ดึงผู้เล่นปัจจุบันจากฐานข้อมูล
           const snap = await getDoc(roomRef);
           const players = snap.data().players;
 
-          // สุ่มเลือกสปาย 1 คน
           const spyIndex = Math.floor(Math.random() * players.length);
           const spyPlayerId = players[spyIndex].id;
 
-          // สุ่มแจกอาชีพให้คนที่ไม่ใช่สปาย
           let rolePool = [...randomLoc.roles];
-          players.forEach((p, idx) => {
+          players.forEach((p) => {
             if (p.id === spyPlayerId) {
               p.role = 'สายลับ (Spy)';
               p.location = '???';
@@ -307,7 +300,6 @@
     }
 
     function renderGame(data) {
-      // ค้นหาข้อมูลของตัวเราเองในห้อง
       const me = data.players.find(p => p.name === state.playerName) || data.players[0];
       const isMeSpy = (me.role === 'สายลับ (Spy)');
 
@@ -341,7 +333,6 @@
         </div>
       `;
 
-      // ตัวจับเวลาถอยหลัง
       let timeLeft = data.gameTime;
       const timerEl = document.getElementById('timer-display');
       if (state.timerInterval) clearInterval(state.timerInterval);
@@ -366,7 +357,6 @@
         }
       };
 
-      // ฟังก์ชันฟังสถานะเปลี่ยนเป็น Result
       const roomRef = doc(db, 'rooms', state.roomCode);
       onSnapshot(roomRef, (docSnap) => {
         if (docSnap.exists() && docSnap.data().status === 'result') {
@@ -419,7 +409,6 @@
       };
     }
 
-    // เริ่มต้นรันแอปพลิเคชัน
     render();
   </script>
 </body>
