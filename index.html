@@ -1,415 +1,721 @@
 <!DOCTYPE html>
-<html lang="th" class="dark">
+<html lang="th">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Spyfall Online - เกมจับสายลับ</title>
-  <!-- Tailwind CSS -->
+  <title>Spyfall Real-time</title>
+  
+  <!-- Load Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          colors: {
-            darkbg: '#0f172a',
-            cardbg: '#1e293b',
-          }
-        }
-      }
-    }
-  </script>
-  <!-- Google Fonts -->
-  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  
   <style>
-    body { font-family: 'Prompt', sans-serif; }
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;900&display=swap');
+    
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+
+    /* Card Flip Animations */
+    .perspective-1000 { perspective: 1000px; }
+    .transform-style-preserve-3d { transform-style: preserve-3d; }
+    .backface-hidden { backface-visibility: hidden; }
+    .rotate-y-180 { transform: rotateY(180deg); }
+    
+    /* Error Toast Transition */
+    .fade-in { animation: fadeIn 0.3s ease-in-out; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(-10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
   </style>
 </head>
-<body class="bg-darkbg text-slate-100 min-h-screen flex flex-col items-center justify-center p-4 selection:bg-rose-500 selection:text-white">
+<body class="bg-gray-900 text-white min-h-screen selection:bg-red-500 selection:text-white flex flex-col relative">
 
-  <div id="app" class="w-full max-w-md bg-cardbg rounded-2xl shadow-2xl border border-slate-800 p-6 relative overflow-hidden">
-    <!-- หน้าจอโหลดเริ่มต้น -->
-    <div id="screen-loading" class="flex flex-col items-center justify-center py-12">
-      <div class="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-rose-500 mb-4"></div>
-      <p class="text-slate-400 text-sm">กำลังเชื่อมต่อระบบเกม...</p>
+  <!-- Global Error Message Container -->
+  <div id="error-container" class="fixed top-4 left-1/2 transform -translate-x-1/2 z-50 hidden w-full max-w-md px-4">
+    <div id="error-message" class="bg-red-500/90 border border-red-500 text-white px-4 py-3 rounded-lg shadow-xl text-center text-sm font-medium backdrop-blur-sm fade-in">
+      ข้อความแสดงข้อผิดพลาด
     </div>
   </div>
 
-  <!-- Firebase & Game Logic -->
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getFirestore, collection, doc, setDoc, getDoc, updateDoc, onSnapshot, deleteDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+  <!-- VIEW: LOADING -->
+  <div id="view-loading" class="flex-grow flex items-center justify-center">
+    <div class="animate-pulse text-2xl font-bold tracking-widest text-red-500">LOADING...</div>
+  </div>
 
-    // ค่า Config ของคุณ
-    const firebaseConfig = {
-      apiKey: "AIzaSyBU2xyHPIMQvFF7ppLOIXfLmLMC6ZJQCu0",
-      authDomain: "friendspyfall.firebaseapp.com",
-      projectId: "friendspyfall",
-      storageBucket: "friendspyfall.firebasestorage.app",
-      messagingSenderId: "423190085969",
-      appId: "1:423190085969:web:15a1582e719fab8bea1370",
-      measurementId: "G-3GK05SYNR3"
-    };
+  <!-- VIEW: HOME -->
+  <div id="view-home" class="hidden flex-grow flex items-center justify-center p-4">
+    <div class="max-w-md w-full space-y-8 bg-gray-800 p-8 rounded-2xl shadow-2xl border border-gray-700">
+      <div class="text-center">
+        <h1 class="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-red-500 to-orange-500 tracking-tighter mb-2">
+          SPYFALL
+        </h1>
+        <p class="text-gray-400 font-light">ค้นหาสายลับที่ซ่อนตัวอยู่ หรือเนียนไปกับพวกเขา</p>
+      </div>
 
-    // เริ่มต้นใช้งาน Firebase
-    const app = initializeApp(firebaseConfig);
-    const db = getFirestore(app);
+      <div class="space-y-6">
+        <div>
+          <label class="block text-sm font-medium text-gray-400 mb-1">ชื่อผู้เล่นของคุณ</label>
+          <input
+            type="text"
+            id="input-player-name"
+            placeholder="ป้อนชื่อของคุณ..."
+            class="w-full bg-gray-900 border border-gray-700 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-red-500 transition-all placeholder-gray-600"
+          />
+        </div>
+        
+        <button
+          id="btn-create-room"
+          class="w-full bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white font-bold py-3 px-4 rounded-xl shadow-lg transform transition active:scale-95"
+        >
+          สร้างห้องใหม่ (Create Room)
+        </button>
 
-    // สถานะเกมในเครื่องผู้เล่น
-    let state = {
-      screen: 'home', // home, lobby, game, result
-      roomCode: '',
-      playerName: '',
-      isHost: false,
-      myRole: null,
-      myLocation: null,
-      gameTime: 480, // 8 นาที
-      timerInterval: null
-    };
+        <div class="relative flex items-center py-2">
+          <div class="flex-grow border-t border-gray-700"></div>
+          <span class="flex-shrink-0 mx-4 text-gray-500 text-sm">หรือ</span>
+          <div class="flex-grow border-t border-gray-700"></div>
+        </div>
 
-    // รายชื่อสถานที่และบทบาท
-    const locationsData = [
-      { name: "สถานีอวกาศ", roles: ["นักบินอวกาศ", "นักวิทยาศาสตร์", "วิศวกรระบบ", "แพทย์", "นักท่องเที่ยวอวกาศ", "ผู้บัญชาการ"] },
-      { name: "เรือสำราญ", roles: ["กัปตันเรือ", "พนักงานต้อนรับ", "พ่อครัว", "นักดนตรี", "ผู้โดยสาร", "ช่างเครื่อง"] },
-      { name: "โรงพยาบาล", roles: ["แพทย์ศัลยกรรม", "พยาบาล", "คนไข้", "เภสัชกร", "เจ้าหน้าที่เวรยาม", "จิตแพทย์"] },
-      { name: "กองถ่ายภาพยนตร์", roles: ["ผู้กำกับ", "นักแสดงนำ", "ตากล้อง", "ทีมแต่งหน้า", "สตั๊นต์แมน", "มือเขียนบท"] },
-      { name: "ฐานทัพลับทหาร", roles: ["นายพล", "พลทหาร", "เจ้าหน้าที่สื่อสาร", "สายลับยศสูง", "วิศวกรอาวุธ", "แพทย์สนาม"] },
-      { name: "มหาวิทยาลัย", roles: ["อาจารย์ใหญ่", "นักศึกษา", "ศาสตราจารย์", "บรรณารักษ์", "เจ้าหน้าที่รักษาความปลอดภัย", "นักวิจัย"] },
-      { name: "ธนาคารใหญ่", roles: ["ผู้จัดการธนาคาร", "พนักงานเคาน์เตอร์", "เจ้าหน้าที่รักษาความปลอดภัย", "ลูกค้า", "พนักงานตรวจสอบบัญชี", "ช่างซ่อมตู้เซฟ"] },
-      { name: "คาเฟ่แมว", roles: ["เจ้าร้านคาเฟ่", "พนักงานเสิร์ฟ", "ลูกค้าทาสแมว", "สัตวแพทย์", "ช่างภาพสัตว์เลี้ยง", "นักวิจารณ์อาหาร"] },
-      { name: "สวนสนุก", roles: ["พนักงานขายตั๋ว", "มาสคอต", "เจ้าหน้าที่เครื่องเล่น", "ผู้มาเที่ยว", "พนักงานทำความสะอาด", "ช่างซ่อมบำรุง"] },
-      { name: "สถานีตำรวจ", roles: ["ผู้กำกับการ", "นักสืบ", "ร้อยเวร", "ผู้ต้องหา", "ทนายความ", "เจ้าหน้าที่พิสูจน์หลักฐาน"] }
-    ];
+        <form id="form-join-room" class="space-y-3">
+          <input
+            type="text"
+            id="input-room-code"
+            placeholder="รหัสห้อง 4 หลัก (เช่น ABCD)"
+            maxlength="4"
+            class="w-full bg-gray-900 border border-gray-700 rounded-xl px-4 py-3 text-center uppercase tracking-widest focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all placeholder-gray-600 font-bold"
+          />
+          <button
+            type="submit"
+            class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 px-4 rounded-xl shadow-lg transform transition active:scale-95"
+          >
+            เข้าร่วมห้อง (Join Room)
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
 
-    const appDiv = document.getElementById('app');
+  <!-- VIEW: LOBBY -->
+  <div id="view-lobby" class="hidden flex-grow flex-col p-4 md:p-8">
+    <div class="max-w-2xl w-full mx-auto space-y-6">
+      <div class="bg-gray-800 rounded-2xl p-6 border border-gray-700 flex flex-col sm:flex-row justify-between items-center gap-4 shadow-xl">
+        <div>
+          <p class="text-gray-400 text-sm font-medium uppercase tracking-wider mb-1">รหัสห้อง (Room Code)</p>
+          <h2 id="lobby-room-code" class="text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-500 tracking-widest">
+            -
+          </h2>
+        </div>
+        <button 
+          id="btn-leave-room-lobby"
+          class="text-gray-400 hover:text-white underline text-sm transition"
+        >
+          ออกจากการห้อง
+        </button>
+      </div>
 
-    // ฟังก์ชันสร้างรหัสห้องสุ่ม 4 ตัวอักษร
-    function generateRoomCode() {
-      const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-      let code = '';
-      for (let i = 0; i < 4; i++) {
-        code += chars.charAt(Math.floor(Math.random() * chars.length));
-      }
-      return code;
-    }
+      <div class="bg-gray-800 rounded-2xl p-6 border border-gray-700 shadow-xl">
+        <h3 class="text-xl font-bold mb-4 flex items-center justify-between">
+          <span>ผู้เล่นในห้อง</span>
+          <span id="lobby-player-count" class="bg-gray-700 text-gray-300 text-sm px-3 py-1 rounded-full">
+            0 คน
+          </span>
+        </h3>
+        <ul id="lobby-player-list" class="space-y-2 mb-6">
+          <!-- Players injected here via JS -->
+        </ul>
 
-    // เรนเดอร์หน้าจอตามสถานะปัจจุบัน
-    function render() {
-      if (state.screen === 'home') {
-        appDiv.innerHTML = `
-          <div class="text-center py-6">
-            <h1 class="text-3xl font-bold tracking-wider text-rose-500 mb-2">SPYFALL</h1>
-            <p class="text-slate-400 text-sm mb-8">เกมจับตาดูสายลับที่แฝงตัวอยู่กับเพื่อนของคุณ</p>
+        <div class="mb-6 p-4 bg-gray-900 rounded-xl border border-gray-700">
+          <h4 class="text-sm font-bold text-gray-400 mb-3 uppercase tracking-wider">ตั้งค่าเกม</h4>
+          <div class="flex items-center justify-between">
+            <span class="text-gray-300">เวลาต่อรอบ:</span>
             
-            <div class="space-y-4">
-              <input type="text" id="input-name" placeholder="ใส่ชื่อของคุณที่นี่..." maxlength="12" 
-                class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-rose-500 text-center text-lg font-medium"
-                value="${state.playerName || ''}">
-              
-              <button id="btn-create" class="w-full bg-rose-600 hover:bg-rose-500 text-white font-semibold py-3 rounded-xl transition shadow-lg shadow-rose-600/20">
-                สร้างห้องใหม่
-              </button>
-
-              <div class="relative flex py-2 items-center">
-                <div class="flex-grow border-t border-slate-700"></div>
-                <span class="flex-shrink mx-4 text-slate-500 text-xs">หรือเข้าร่วมห้องเพื่อน</span>
-                <div class="flex-grow border-t border-slate-700"></div>
-              </div>
-
-              <div class="flex gap-2">
-                <input type="text" id="input-room-code" placeholder="รหัสห้อง (เช่น AB12)" maxlength="4" 
-                  class="w-1/2 bg-slate-900 border border-slate-700 uppercase rounded-xl px-4 py-3 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-rose-500 text-center font-bold tracking-widest">
-                <button id="btn-join" class="w-1/2 bg-slate-700 hover:bg-slate-600 text-white font-semibold py-3 rounded-xl transition">
-                  เข้าร่วมห้อง
-                </button>
-              </div>
-            </div>
+            <!-- Host Controls -->
+            <select id="lobby-settings-duration" class="hidden bg-gray-800 border border-gray-600 text-white text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 p-2 outline-none">
+              <option value="5">5 นาที</option>
+              <option value="8">8 นาที</option>
+              <option value="10">10 นาที</option>
+            </select>
+            
+            <!-- Guest View -->
+            <span id="lobby-settings-duration-text" class="hidden text-white font-bold">8 นาที</span>
           </div>
-        `;
+        </div>
 
-        document.getElementById('btn-create').onclick = async () => {
-          const nameInput = document.getElementById('input-name').value.trim();
-          if (!nameInput) return alert('กรุณาใส่ชื่อของคุณก่อน!');
+        <div id="lobby-host-controls" class="hidden">
+          <button
+            id="btn-start-game"
+            class="w-full bg-gradient-to-r from-red-600 to-orange-500 hover:from-red-500 hover:to-orange-400 text-white font-bold py-4 rounded-xl shadow-[0_0_20px_rgba(239,68,68,0.3)] transform transition active:scale-95 text-lg"
+          >
+            เริ่มเกม (Start Game)
+          </button>
+        </div>
+        
+        <div id="lobby-guest-controls" class="hidden text-center p-4 bg-gray-900 rounded-xl border border-gray-700">
+          <div class="animate-pulse flex flex-col items-center">
+            <div class="h-2 w-24 bg-gray-600 rounded mb-2"></div>
+            <span class="text-gray-400 text-sm">รอหัวหน้าห้องกดเริ่มเกม...</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIEW: PLAYING -->
+  <div id="view-playing" class="hidden flex-grow flex-col p-4 md:p-8">
+    <div class="max-w-2xl w-full mx-auto space-y-6">
+      
+      <!-- Header & Timer -->
+      <div class="flex justify-between items-center bg-gray-800 p-4 rounded-2xl border border-gray-700 shadow-md">
+        <div>
+          <span class="text-gray-400 text-xs uppercase tracking-widest block">Time Left</span>
+          <span id="playing-timer" class="text-3xl font-black tabular-nums text-white">
+            08:00
+          </span>
+        </div>
+        <button
+          id="btn-end-game"
+          class="bg-gray-700 hover:bg-gray-600 text-sm text-white font-medium py-2 px-4 rounded-lg transition"
+        >
+          โหวต / จบเกม
+        </button>
+      </div>
+
+      <!-- Secret Role Card -->
+      <div 
+        id="playing-card"
+        class="relative w-full aspect-[4/3] sm:aspect-[21/9] perspective-1000 cursor-pointer"
+      >
+        <div id="playing-card-inner" class="w-full h-full transition-all duration-500 transform-style-preserve-3d">
           
-          state.playerName = nameInput;
-          state.isHost = true;
-          state.roomCode = generateRoomCode();
+          <!-- Card Front (Hidden) -->
+          <div class="absolute w-full h-full backface-hidden bg-gradient-to-br from-gray-800 to-gray-900 rounded-2xl border border-gray-700 shadow-2xl flex flex-col items-center justify-center p-6 text-center">
+            <svg class="w-16 h-16 text-gray-600 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+            </svg>
+            <h3 class="text-xl font-bold text-gray-300">แตะเพื่อดูบทบาทของคุณ</h3>
+            <p class="text-sm text-gray-500 mt-2">(ระวังอย่าให้คนอื่นเห็น! แตะอีกครั้งเพื่อซ่อน)</p>
+          </div>
 
-          const roomRef = doc(db, 'rooms', state.roomCode);
-          await setDoc(roomRef, {
-            host: state.playerName,
-            status: 'waiting',
-            players: [{ name: state.playerName, id: socketId() }],
-            location: '',
-            spyId: '',
-            gameTime: 480
-          });
+          <!-- Card Back (Revealed) -->
+          <div id="playing-card-revealed" class="absolute w-full h-full backface-hidden rotate-y-180 bg-gray-800 rounded-2xl border shadow-2xl flex flex-col items-center justify-center p-6 text-center overflow-hidden">
+             <!-- Injected via JS based on role -->
+          </div>
+        </div>
+      </div>
 
-          listenRoom();
-          renderLobby();
-        };
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- Players Reference -->
+        <div class="bg-gray-800 p-5 rounded-2xl border border-gray-700">
+          <h4 class="text-sm font-bold text-gray-400 uppercase tracking-wider mb-3">รายชื่อผู้เล่นเพื่อสอบถาม</h4>
+          <div id="playing-player-list" class="flex flex-wrap gap-2">
+            <!-- Injected via JS -->
+          </div>
+        </div>
 
-        document.getElementById('btn-join').onclick = async () => {
-          const nameInput = document.getElementById('input-name').value.trim();
-          const codeInput = document.getElementById('input-room-code').value.trim().toUpperCase();
-          if (!nameInput) return alert('กรุณาใส่ชื่อของคุณก่อน!');
-          if (!codeInput || codeInput.length < 4) return alert('กรุณากรอกรหัสห้องให้ครบ 4 หลัก!');
+        <!-- Locations Reference -->
+        <div class="bg-gray-800 p-5 rounded-2xl border border-gray-700">
+          <h4 class="text-sm font-bold text-gray-400 uppercase tracking-wider mb-3">สถานที่ทั้งหมดที่เป็นไปได้</h4>
+          <div id="playing-location-list" class="flex flex-wrap gap-2">
+            <!-- Injected via JS -->
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 
-          state.playerName = nameInput;
-          state.roomCode = codeInput;
-          state.isHost = false;
+  <!-- VIEW: RESULTS -->
+  <div id="view-results" class="hidden flex-grow flex-col p-4 md:p-8 items-center justify-center">
+    <div class="max-w-xl w-full space-y-8 bg-gray-800 p-8 rounded-3xl shadow-[0_0_40px_rgba(0,0,0,0.5)] border border-gray-700 text-center relative overflow-hidden">
+      
+      <!-- Decorative Background Elements -->
+      <div class="absolute -top-24 -right-24 w-48 h-48 bg-red-500 rounded-full mix-blend-multiply filter blur-3xl opacity-20"></div>
+      <div class="absolute -bottom-24 -left-24 w-48 h-48 bg-blue-500 rounded-full mix-blend-multiply filter blur-3xl opacity-20"></div>
 
-          const roomRef = doc(db, 'rooms', state.roomCode);
-          const snap = await getDoc(roomRef);
+      <h2 class="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-red-500 to-orange-500 tracking-tighter relative z-10">
+        จบเกม!
+      </h2>
 
-          if (!snap.exists()) {
-            return alert('ไม่พบห้องนี้ กรุณาตรวจสอบรหัสห้องอีกครั้ง');
-          }
+      <div class="space-y-6 relative z-10 py-4">
+        <div class="bg-gray-900/50 p-6 rounded-2xl border border-gray-700/50">
+          <p class="text-gray-400 text-sm uppercase tracking-widest mb-2">สถานที่ที่แท้จริงคือ</p>
+          <p id="results-location" class="text-3xl font-bold text-blue-400">-</p>
+        </div>
 
-          const roomData = snap.data();
-          if (roomData.status !== 'waiting') {
-            return alert('เกมนี้ได้เริ่มไปแล้ว ไม่สามารถเข้าได้');
-          }
+        <div class="bg-red-900/20 p-6 rounded-2xl border border-red-900/50">
+          <p class="text-red-400/80 text-sm uppercase tracking-widest mb-2">สายลับในตานี้คือ...</p>
+          <p id="results-spy" class="text-4xl font-black text-red-500">-</p>
+        </div>
+      </div>
 
-          const existingPlayers = roomData.players || [];
-          if (!existingPlayers.some(p => p.name === state.playerName)) {
-            existingPlayers.push({ name: state.playerName, id: socketId() });
-            await updateDoc(roomRef, { players: existingPlayers });
-          }
+      <div class="pt-4 flex flex-col sm:flex-row gap-4 relative z-10">
+        <button
+          id="btn-play-again"
+          class="hidden flex-1 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold py-4 px-6 rounded-xl shadow-lg transform transition active:scale-95"
+        >
+          เล่นอีกรอบ (Play Again)
+        </button>
+        <button
+          id="btn-leave-room-results"
+          class="flex-1 bg-gray-700 hover:bg-gray-600 text-white font-bold py-4 px-6 rounded-xl shadow-lg transform transition active:scale-95"
+        >
+          กลับหน้าแรก
+        </button>
+      </div>
+      
+      <p id="results-guest-msg" class="hidden text-gray-500 text-sm mt-4 relative z-10">รอหัวหน้าห้องกดเล่นอีกรอบ...</p>
+    </div>
+  </div>
 
-          listenRoom();
-          renderLobby();
-        };
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc, updateDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // --- Configurations & State ---
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'my-spyfall-game'; 
+    
+    let firebaseConfig = {};
+    if (typeof __firebase_config !== 'undefined') {
+      try {
+        firebaseConfig = JSON.parse(__firebase_config);
+      } catch (e) {
+        console.error("Error parsing firebase config", e);
       }
     }
 
-    // ID จำลองสำหรับเครื่องผู้เล่นแต่ละคน
-    function socketId() {
-      let id = localStorage.getItem('spyfall_sid');
-      if (!id) {
-        id = 'user_' + Math.random().toString(36).substr(2, 9);
-        localStorage.setItem('spyfall_sid', id);
-      }
-      return id;
+    let app, db, auth;
+    let currentUser = null;
+    let currentRoomCode = '';
+    let currentRoomData = null;
+    let unsubscribeRoom = null;
+    let timerInterval = null;
+
+    const LOCATIONS = {
+      "เครื่องบิน (Airplane)": ["ผู้โดยสารชั้นเฟิร์สคลาส", "ตำรวจอากาศ", "ช่างเครื่อง", "แอร์โฮสเตส", "นักบินผู้ช่วย", "กัปตัน", "ผู้โดยสารชั้นประหยัด"],
+      "ธนาคาร (Bank)": ["พนักงานขับรถขนเงิน", "ผู้จัดการธนาคาร", "ที่ปรึกษาการเงิน", "โจรปล้นธนาคาร", "พนักงานรักษาความปลอดภัย", "พนักงานหน้าเคาน์เตอร์", "ลูกค้า"],
+      "โรงพยาบาล (Hospital)": ["พยาบาล", "หมอ", "วิสัญญีแพทย์", "นักศึกษาแพทย์", "คนไข้", "นักกายภาพบำบัด", "ศัลยแพทย์"],
+      "ร้านอาหาร (Restaurant)": ["นักดนตรี", "ลูกค้า", "พนักงานต้อนรับ", "เชฟใหญ่", "นักวิจารณ์อาหาร", "เด็กเสิร์ฟ", "พนักงานล้างจาน"],
+      "สถานีอวกาศ (Space Station)": ["วิศวกร", "มนุษย์ต่างดาว", "นักบินอวกาศ", "ผู้บัญชาการ", "นักวิทยาศาสตร์", "หมอ", "นักท่องเที่ยวอวกาศ"],
+      "เรือสำราญ (Cruise Ship)": ["กัปตันเรือ", "บาร์เทนเดอร์", "นักดนตรี", "ผู้โดยสารเศรษฐี", "พนักงานทำความสะอาด", "เชฟ", "ช่างเครื่อง"],
+      "คาสิโน (Casino)": ["บาร์เทนเดอร์", "หัวหน้าพนักงานรักษาความปลอดภัย", "ผู้จัดการร้าน", "นักพนัน", "ดีลเลอร์", "นักต้มตุ๋น", "พนักงานเสิร์ฟ"],
+      "โรงเรียน (School)": ["ครูพละ", "นักเรียน", "อาจารย์ใหญ่", "ภารโรง", "แม่ครัว", "นักเรียนแลกเปลี่ยน", "พนักงานรักษาความปลอดภัย"],
+      "สถานีตำรวจ (Police Station)": ["นักสืบ", "ทนายความ", "ผู้ต้องสงสัย", "ตำรวจลาดตระเวน", "ผู้กำกับ", "นักนิติวิทยาศาสตร์", "นักข่าว"],
+      "สวนสัตว์ (Zoo)": ["ผู้ดูแลสัตว์", "นักท่องเที่ยว", "สัตวแพทย์", "ผู้จัดการสวนสัตว์", "ช่างภาพ", "พนักงานขายตั๋ว", "เด็กนักเรียนมาทัศนศึกษา"],
+      "ชายหาด (Beach)": ["คนขายไอศกรีม", "ผู้เชี่ยวชาญการว่ายน้ำ", "นักท่องเที่ยว", "คนดูแลชายหาด", "นักเล่นเซิร์ฟ", "ช่างภาพ", "โจรขโมยของ"],
+      "โรงละคร (Theater)": ["นักแสดง", "ผู้กำกับ", "พนักงานจัดฉาก", "ผู้ชม", "พนักงานขายตั๋ว", "นักวิจารณ์", "ช่างไฟ"],
+      "ค่ายทหาร (Military Base)": ["ทหารเกณฑ์", "นายพล", "แพทย์ทหาร", "พลซุ่มยิง", "ช่างเครื่อง", "พ่อครัว", "นักสืบ"],
+      "สถานีดับเพลิง (Fire Station)": ["พนักงานดับเพลิง", "ผู้บังคับบัญชา", "คนขับรถดับเพลิง", "แพทย์ฉุกเฉิน", "อาสาสมัคร", "ประชาชนที่มาดูงาน", "สุนัขดับเพลิง"],
+      "เรือดำน้ำ (Submarine)": ["กัปตัน", "คนดูแลเรดาร์", "วิศวกร", "พ่อครัว", "ผู้ช่วยกัปตัน", "ช่างซ่อมบำรุง", "แพทย์ประจำเรือ"],
+      "สถานีรถไฟ (Train Station)": ["นายสถานี", "พนักงานขายตั๋ว", "ผู้โดยสาร", "คนทำความสะอาด", "พนักงานขับรถไฟ", "ช่างเครื่อง", "กระเป๋ารถเมล์"]
+    };
+
+    // --- DOM Elements ---
+    const views = {
+      loading: document.getElementById('view-loading'),
+      home: document.getElementById('view-home'),
+      lobby: document.getElementById('view-lobby'),
+      playing: document.getElementById('view-playing'),
+      results: document.getElementById('view-results')
+    };
+
+    function showView(viewName) {
+      Object.keys(views).forEach(key => {
+        if(views[key]) views[key].classList.add('hidden');
+      });
+      if(views[viewName]) views[viewName].classList.remove('hidden');
     }
 
-    let unsubscribe = null;
-    function listenRoom() {
-      const roomRef = doc(db, 'rooms', state.roomCode);
-      unsubscribe = onSnapshot(roomRef, (docSnap) => {
-        if (!docSnap.exists()) return;
-        const data = docSnap.data();
+    // --- Error Handling ---
+    let errorTimeout;
+    function showError(msg) {
+      const container = document.getElementById('error-container');
+      const msgEl = document.getElementById('error-message');
+      msgEl.textContent = msg;
+      container.classList.remove('hidden');
+      
+      clearTimeout(errorTimeout);
+      errorTimeout = setTimeout(() => {
+        container.classList.add('hidden');
+      }, 4000);
+    }
 
-        if (data.status === 'playing' && state.screen === 'lobby') {
-          state.screen = 'game';
-          renderGame(data);
-        } else if (data.status === 'waiting' && state.screen === 'game') {
-          state.screen = 'lobby';
-          renderLobby(data);
-        } else if (state.screen === 'lobby') {
-          renderLobby(data);
+    // --- Local User Fallback ID ---
+    let localUserId = localStorage.getItem('spyfall_user_id');
+    if (!localUserId) {
+      localUserId = 'user_' + Math.random().toString(36).substr(2, 9);
+      localStorage.setItem('spyfall_user_id', localUserId);
+    }
+    currentUser = { uid: localUserId };
+
+    // --- Initialize Firebase & Auth ---
+    if (Object.keys(firebaseConfig).length > 0 && firebaseConfig.apiKey) {
+      app = initializeApp(firebaseConfig);
+      db = getFirestore(app);
+      auth = getAuth(app);
+
+      const initAuth = async () => {
+        try {
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            const userCredential = await signInWithCustomToken(auth, __initial_auth_token);
+            currentUser = userCredential.user;
+          } else {
+            const userCredential = await signInAnonymously(auth);
+            currentUser = userCredential.user;
+          }
+        } catch (err) {
+          console.error("Authentication error:", err);
         }
+        showView('home');
+      };
+      initAuth();
+    } else {
+      console.warn("ไม่พบการตั้งค่า Firebase: ระบบจะทำงานแบบ Offline/Demo เท่านั้น");
+      showView('home');
+    }
+
+    // --- Game Logic ---
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+      let result = '';
+      for (let i = 0; i < 4; i++) {
+        result += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+      return result;
+    }
+
+    function subscribeToRoom(code) {
+      if (unsubscribeRoom) unsubscribeRoom();
+      
+      const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'spyfall_rooms', code);
+      unsubscribeRoom = onSnapshot(roomRef, (docSnap) => {
+        if (docSnap.exists()) {
+          currentRoomData = docSnap.data();
+          updateUIBasedOnRoomState();
+        } else {
+          showError("ไม่พบห้องนี้ หรือห้องถูกลบไปแล้ว");
+          leaveRoom();
+        }
+      }, (error) => {
+        console.error("Error fetching room:", error);
+        showError("เกิดข้อผิดพลาดในการดึงข้อมูลห้อง");
       });
     }
 
-    function renderLobby(data = null) {
-      state.screen = 'lobby';
-      appDiv.innerHTML = `
-        <div class="text-center py-4">
-          <span class="text-xs uppercase tracking-widest bg-rose-500/10 text-rose-400 font-semibold px-3 py-1 rounded-full border border-rose-500/20">รหัสห้อง: ${state.roomCode}</span>
-          <h2 class="text-xl font-bold mt-3 mb-1">ห้องรอผู้เล่น</h2>
-          <p class="text-slate-400 text-xs mb-6">แชร์รหัสห้องนี้ให้เพื่อนเข้ามาแจม</p>
+    // --- Event Listeners ---
+    document.getElementById('btn-create-room').addEventListener('click', async () => {
+      const playerName = document.getElementById('input-player-name').value.trim();
+      if (!playerName) return showError("กรุณาใส่ชื่อของคุณ");
+      if (!db) return showError("ระบบฐานข้อมูลยังไม่พร้อมใช้งาน");
 
-          <div class="bg-slate-900/60 border border-slate-800 rounded-xl p-4 mb-6 text-left">
-            <h3 class="text-xs uppercase font-semibold text-slate-400 mb-3">ผู้เล่นในห้อง (${data ? data.players.length : 1} คน)</h3>
-            <ul id="player-list" class="space-y-2 max-h-40 overflow-y-auto pr-1">
-              <li class="text-slate-400 text-sm animate-pulse">กำลังรอเพื่อน...</li>
-            </ul>
-          </div>
+      const code = generateRoomCode();
+      const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'spyfall_rooms', code);
+      const uid = currentUser ? currentUser.uid : localUserId;
+      
+      try {
+        await setDoc(roomRef, {
+          state: 'lobby',
+          hostId: uid,
+          location: '',
+          endTime: null,
+          settings: { duration: 8 },
+          players: {
+            [uid]: {
+              name: playerName,
+              isSpy: false,
+              role: '',
+              location: ''
+            }
+          }
+        });
+        currentRoomCode = code;
+        subscribeToRoom(code);
+      } catch (err) {
+        console.error("Create room error:", err);
+        showError("สร้างห้องไม่สำเร็จ: " + (err.message || "เกิดข้อผิดพลาด"));
+      }
+    });
 
-          ${state.isHost ? `
-            <div class="mb-4 text-left">
-              <label class="text-xs text-slate-400 block mb-1">เวลาในการเล่น:</label>
-              <select id="select-time" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-slate-100 text-sm focus:outline-none">
-                <option value="300">5 นาที</option>
-                <option value="480" selected>8 นาที</option>
-                <option value="600">10 นาที</option>
-              </select>
+    document.getElementById('form-join-room').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const playerName = document.getElementById('input-player-name').value.trim();
+      const code = document.getElementById('input-room-code').value.trim().toUpperCase();
+      
+      if (!playerName) return showError("กรุณาใส่ชื่อของคุณ");
+      if (!code) return showError("กรุณาใส่รหัสห้อง");
+      if (!db) return showError("ระบบฐานข้อมูลยังไม่พร้อมใช้งาน");
+
+      const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'spyfall_rooms', code);
+      try {
+        const docSnap = await getDoc(roomRef);
+        if (!docSnap.exists()) return showError("ไม่พบห้องที่ค้นหา");
+        
+        if (docSnap.data().state !== 'lobby') {
+          return showError("เกมในห้องนี้เริ่มไปแล้ว!");
+        }
+
+        const uid = currentUser ? currentUser.uid : localUserId;
+        await updateDoc(roomRef, {
+          [`players.${uid}`]: {
+            name: playerName,
+            isSpy: false,
+            role: '',
+            location: ''
+          }
+        });
+        
+        currentRoomCode = code;
+        subscribeToRoom(code);
+      } catch (err) {
+        console.error("Join room error:", err);
+        showError("เข้าร่วมห้องไม่สำเร็จ: " + (err.message || "เกิดข้อผิดพลาด"));
+      }
+    });
+
+    document.getElementById('btn-leave-room-lobby').addEventListener('click', leaveRoom);
+    document.getElementById('btn-leave-room-results').addEventListener('click', leaveRoom);
+
+    function leaveRoom() {
+      if (unsubscribeRoom) {
+        unsubscribeRoom();
+        unsubscribeRoom = null;
+      }
+      currentRoomCode = '';
+      currentRoomData = null;
+      stopTimer();
+      showView('home');
+    }
+
+    document.getElementById('lobby-settings-duration').addEventListener('change', async (e) => {
+      if (!currentRoomCode || !db) return;
+      const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'spyfall_rooms', currentRoomCode);
+      await updateDoc(roomRef, { 'settings.duration': parseInt(e.target.value) });
+    });
+
+    document.getElementById('btn-start-game').addEventListener('click', async () => {
+      if (!currentRoomData || !currentUser || !db) return;
+      const playerIds = Object.keys(currentRoomData.players);
+      if (playerIds.length < 3) return showError("ต้องมีผู้เล่นอย่างน้อย 3 คนถึงจะเริ่มเกมได้");
+
+      const locationsList = Object.keys(LOCATIONS);
+      const randomLocation = locationsList[Math.floor(Math.random() * locationsList.length)];
+      const rolesForLocation = [...LOCATIONS[randomLocation]];
+      rolesForLocation.sort(() => Math.random() - 0.5);
+
+      const spyIndex = Math.floor(Math.random() * playerIds.length);
+      const spyId = playerIds[spyIndex];
+
+      const updatedPlayers = {};
+      let roleIndex = 0;
+
+      playerIds.forEach(id => {
+        const p = currentRoomData.players[id];
+        if (id === spyId) {
+          updatedPlayers[`players.${id}`] = { ...p, isSpy: true, role: 'Spy', location: 'Unknown' };
+        } else {
+          updatedPlayers[`players.${id}`] = { 
+            ...p, 
+            isSpy: false, 
+            role: rolesForLocation[roleIndex % rolesForLocation.length], 
+            location: randomLocation 
+          };
+          roleIndex++;
+        }
+      });
+
+      const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'spyfall_rooms', currentRoomCode);
+      const duration = currentRoomData.settings?.duration || 8;
+      const endTime = Date.now() + (duration * 60 * 1000);
+
+      try {
+        await updateDoc(roomRef, {
+          state: 'playing',
+          location: randomLocation,
+          endTime: endTime,
+          ...updatedPlayers
+        });
+        
+        // Reset card flip
+        const cardInner = document.getElementById('playing-card-inner');
+        if(cardInner.classList.contains('rotate-y-180')) {
+          cardInner.classList.remove('rotate-y-180');
+        }
+      } catch (err) {
+        showError("เริ่มเกมไม่สำเร็จ");
+      }
+    });
+
+    document.getElementById('btn-end-game').addEventListener('click', async () => {
+      if (!currentRoomCode || !db) return;
+      const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'spyfall_rooms', currentRoomCode);
+      await updateDoc(roomRef, { state: 'results' });
+    });
+
+    document.getElementById('btn-play-again').addEventListener('click', async () => {
+      if (!currentRoomCode || !db) return;
+      const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'spyfall_rooms', currentRoomCode);
+      
+      const resetPlayers = {};
+      Object.keys(currentRoomData.players).forEach(id => {
+        resetPlayers[`players.${id}.isSpy`] = false;
+        resetPlayers[`players.${id}.role`] = '';
+        resetPlayers[`players.${id}.location`] = '';
+      });
+
+      await updateDoc(roomRef, {
+        state: 'lobby',
+        location: '',
+        endTime: null,
+        ...resetPlayers
+      });
+    });
+
+    document.getElementById('playing-card').addEventListener('click', () => {
+      document.getElementById('playing-card-inner').classList.toggle('rotate-y-180');
+    });
+
+    // --- UI Updaters ---
+    function updateUIBasedOnRoomState() {
+      if (!currentRoomData || !currentUser) return;
+      
+      const state = currentRoomData.state;
+      const isHost = currentRoomData.hostId === currentUser.uid;
+      const playersList = Object.values(currentRoomData.players);
+      const myData = currentRoomData.players[currentUser.uid];
+
+      if (state === 'lobby') {
+        showView('lobby');
+        stopTimer();
+        document.getElementById('lobby-room-code').textContent = currentRoomCode;
+        document.getElementById('lobby-player-count').textContent = `${playersList.length} คน`;
+        
+        // Render player list
+        const ul = document.getElementById('lobby-player-list');
+        ul.innerHTML = playersList.map(p => `
+          <li class="flex items-center space-x-3 bg-gray-900 p-3 rounded-xl border border-gray-700">
+            <div class="w-8 h-8 rounded-full bg-gradient-to-br from-gray-700 to-gray-600 flex items-center justify-center font-bold text-sm">
+              ${p.name.charAt(0).toUpperCase()}
             </div>
-            <button id="btn-start" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-3 rounded-xl transition shadow-lg shadow-emerald-600/20 mb-2">
-              เริ่มเกม
-            </button>
-          ` : `
-            <p class="text-slate-400 text-sm italic mb-4">รอหัวหน้าห้องกดเริ่มเกม...</p>
-          `}
-
-          <button id="btn-leave" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium py-2.5 rounded-xl text-sm transition">
-            ออกจากห้อง
-          </button>
-        </div>
-      `;
-
-      if (data && data.players) {
-        const listEl = document.getElementById('player-list');
-        listEl.innerHTML = data.players.map(p => `
-          <li class="flex items-center justify-between bg-slate-800/80 px-3 py-2 rounded-lg text-sm">
-            <span>👤 ${p.name} ${p.name === data.host ? '<span class="text-xs text-amber-400 ml-1">(Host)</span>' : ''}</span>
+            <span class="font-medium text-lg">${p.name} ${p.name === (myData ? myData.name : '') ? '(คุณ)' : ''}</span>
           </li>
         `).join('');
-      }
 
-      if (state.isHost) {
-        document.getElementById('btn-start').onclick = async () => {
-          const timeVal = parseInt(document.getElementById('select-time').value);
-          const roomRef = doc(db, 'rooms', state.roomCode);
+        // Settings & Controls
+        if (isHost) {
+          document.getElementById('lobby-settings-duration').classList.remove('hidden');
+          document.getElementById('lobby-settings-duration').value = currentRoomData.settings?.duration || 8;
+          document.getElementById('lobby-settings-duration-text').classList.add('hidden');
           
-          const randomLoc = locationsData[Math.floor(Math.random() * locationsData.length)];
-          const snap = await getDoc(roomRef);
-          const players = snap.data().players;
+          document.getElementById('lobby-host-controls').classList.remove('hidden');
+          document.getElementById('lobby-guest-controls').classList.add('hidden');
+        } else {
+          document.getElementById('lobby-settings-duration').classList.add('hidden');
+          document.getElementById('lobby-settings-duration-text').classList.remove('hidden');
+          document.getElementById('lobby-settings-duration-text').textContent = `${currentRoomData.settings?.duration || 8} นาที`;
+          
+          document.getElementById('lobby-host-controls').classList.add('hidden');
+          document.getElementById('lobby-guest-controls').classList.remove('hidden');
+        }
+      } 
+      else if (state === 'playing') {
+        showView('playing');
+        startTimer();
 
-          const spyIndex = Math.floor(Math.random() * players.length);
-          const spyPlayerId = players[spyIndex].id;
+        // Reveal card content
+        const revealedDiv = document.getElementById('playing-card-revealed');
+        if (myData?.isSpy) {
+          revealedDiv.innerHTML = `
+            <div class="absolute inset-0 bg-red-900/20 border-2 border-red-500 rounded-2xl flex flex-col items-center justify-center p-6">
+              <h2 class="text-4xl font-black text-red-500 mb-2 uppercase tracking-widest">คุณคือสายลับ!</h2>
+              <p class="text-red-200">พยายามเนียนไปกับคนอื่น และเดาให้ได้ว่าสถานที่คือที่ไหน</p>
+            </div>
+          `;
+        } else {
+          revealedDiv.innerHTML = `
+            <div class="absolute inset-0 bg-blue-900/20 border-2 border-blue-500 rounded-2xl flex flex-col items-center justify-center p-6">
+              <p class="text-blue-300 text-sm font-medium uppercase tracking-widest mb-1">สถานที่ปัจจุบัน</p>
+              <h2 class="text-3xl font-black text-white mb-4">${myData?.location || ''}</h2>
+              <div class="h-px w-16 bg-blue-500/50 mb-4"></div>
+              <p class="text-blue-300 text-sm font-medium uppercase tracking-widest mb-1">บทบาทของคุณ</p>
+              <h3 class="text-2xl font-bold text-blue-100">${myData?.role || ''}</h3>
+            </div>
+          `;
+        }
 
-          let rolePool = [...randomLoc.roles];
-          players.forEach((p) => {
-            if (p.id === spyPlayerId) {
-              p.role = 'สายลับ (Spy)';
-              p.location = '???';
-            } else {
-              const rIdx = Math.floor(Math.random() * rolePool.length);
-              p.role = rolePool.splice(rIdx, 1)[0] || 'พลเมืองทั่วไป';
-              p.location = randomLoc.name;
-            }
-          });
+        // Generate Players Reference
+        const myName = myData ? myData.name : '';
+        document.getElementById('playing-player-list').innerHTML = playersList.map(p => `
+          <span class="px-3 py-1.5 rounded-lg text-sm font-medium ${p.name === myName ? 'bg-gray-700 text-gray-300' : 'bg-gray-900 border border-gray-700'}">
+            ${p.name} ${p.name === myName ? '(คุณ)' : ''}
+          </span>
+        `).join('');
 
-          await updateDoc(roomRef, {
-            status: 'playing',
-            location: randomLoc.name,
-            spyId: spyPlayerId,
-            players: players,
-            gameTime: timeVal
-          });
-        };
+        // Generate Locations Reference
+        document.getElementById('playing-location-list').innerHTML = Object.keys(LOCATIONS).map(loc => `
+          <span class="bg-gray-900 border border-gray-700 px-2 py-1 rounded-md text-xs text-gray-300">
+            ${loc}
+          </span>
+        `).join('');
       }
+      else if (state === 'results') {
+        showView('results');
+        stopTimer();
+        
+        const spyPlayer = playersList.find(p => p.isSpy);
+        document.getElementById('results-location').textContent = currentRoomData.location;
+        document.getElementById('results-spy').textContent = spyPlayer ? spyPlayer.name : 'Unknown';
 
-      document.getElementById('btn-leave').onclick = () => {
-        if (unsubscribe) unsubscribe();
-        state.screen = 'home';
-        render();
-      };
+        if (isHost) {
+          document.getElementById('btn-play-again').classList.remove('hidden');
+          document.getElementById('results-guest-msg').classList.add('hidden');
+        } else {
+          document.getElementById('btn-play-again').classList.add('hidden');
+          document.getElementById('results-guest-msg').classList.remove('hidden');
+        }
+      }
     }
 
-    function renderGame(data) {
-      const me = data.players.find(p => p.name === state.playerName) || data.players[0];
-      const isMeSpy = (me.role === 'สายลับ (Spy)');
-
-      appDiv.innerHTML = `
-        <div class="py-2">
-          <div class="flex justify-between items-center mb-4 bg-slate-900/80 px-3 py-2 rounded-xl border border-slate-800">
-            <span class="text-xs text-slate-400">ห้อง: <b class="text-rose-400">${state.roomCode}</b></span>
-            <span id="timer-display" class="text-sm font-bold text-amber-400">⏱️ กำลังคำนวณเวลา...</span>
-          </div>
-
-          <div class="bg-gradient-to-b from-slate-900 to-slate-800 border border-slate-700/60 rounded-2xl p-5 text-center mb-5 shadow-inner">
-            <p class="text-xs text-slate-400 uppercase tracking-widest mb-1">บทบาทของคุณ</p>
-            <h2 class="text-2xl font-bold ${isMeSpy ? 'text-rose-500 animate-pulse' : 'text-emerald-400'} mb-4">${me.role}</h2>
-            
-            <div class="border-t border-slate-700/60 pt-4">
-              <p class="text-xs text-slate-400 uppercase tracking-widest mb-1">สถานที่ลับรอบนี้</p>
-              <h3 class="text-xl font-bold text-white tracking-wide">${isMeSpy ? '🕵️‍♂️ คุณคือสายลับ! (คุณต้องเดาสถานที่ให้ถูก)' : me.location}</h3>
-            </div>
-          </div>
-
-          <div class="bg-slate-900/50 border border-slate-800 rounded-xl p-3 mb-5 max-h-36 overflow-y-auto">
-            <p class="text-xs font-semibold text-slate-400 mb-2">สถานที่ทั้งหมดในเกม:</p>
-            <div class="flex flex-wrap gap-1.5">
-              ${locationsData.map(l => `<span class="bg-slate-800 text-slate-300 text-xs px-2 py-1 rounded-md">${l.name}</span>`).join('')}
-            </div>
-          </div>
-
-          <button id="btn-end-game" class="w-full bg-rose-600 hover:bg-rose-500 text-white font-semibold py-3 rounded-xl transition shadow-lg shadow-rose-600/20">
-            จบเกม / เปิดเผยผลลัพธ์
-          </button>
-        </div>
-      `;
-
-      let timeLeft = data.gameTime;
-      const timerEl = document.getElementById('timer-display');
-      if (state.timerInterval) clearInterval(state.timerInterval);
-
-      state.timerInterval = setInterval(() => {
-        if (timeLeft <= 0) {
-          clearInterval(state.timerInterval);
-          timerEl.innerText = "⏱️ หมดเวลา!";
-          return;
-        }
-        timeLeft--;
-        const mins = Math.floor(timeLeft / 60);
-        const secs = timeLeft % 60;
-        timerEl.innerText = `⏱️ ${mins}:${secs < 10 ? '0' : ''}${secs}`;
-      }, 1000);
-
-      document.getElementById('btn-end-game').onclick = async () => {
-        if (confirm('คุณต้องการกดจบเกมและเฉลยผลลัพธ์ใช่หรือไม่?')) {
-          if (state.timerInterval) clearInterval(state.timerInterval);
-          const roomRef = doc(db, 'rooms', state.roomCode);
-          await updateDoc(roomRef, { status: 'result' });
+    // --- Timer Logic ---
+    function startTimer() {
+      stopTimer();
+      const tick = () => {
+        if (!currentRoomData || !currentRoomData.endTime) return;
+        
+        const now = Date.now();
+        const diff = currentRoomData.endTime - now;
+        const timerEl = document.getElementById('playing-timer');
+        
+        if (diff <= 0) {
+          timerEl.textContent = '00:00';
+          timerEl.classList.add('text-red-500');
+          timerEl.classList.remove('text-white');
+          stopTimer();
+        } else {
+          const m = Math.floor(diff / 60000);
+          const s = Math.floor((diff % 60000) / 1000);
+          timerEl.textContent = `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+          timerEl.classList.remove('text-red-500');
+          timerEl.classList.add('text-white');
         }
       };
-
-      const roomRef = doc(db, 'rooms', state.roomCode);
-      onSnapshot(roomRef, (docSnap) => {
-        if (docSnap.exists() && docSnap.data().status === 'result') {
-          if (state.timerInterval) clearInterval(state.timerInterval);
-          renderResult(docSnap.data());
-        }
-      });
+      
+      tick(); // run immediately
+      timerInterval = setInterval(tick, 1000);
     }
 
-    function renderResult(data) {
-      state.screen = 'result';
-      const spyPlayer = data.players.find(p => p.id === data.spyId);
-
-      appDiv.innerHTML = `
-        <div class="text-center py-4">
-          <span class="text-xs uppercase tracking-widest bg-rose-500/10 text-rose-400 font-semibold px-3 py-1 rounded-full border border-rose-500/20">จบเกมแล้ว!</span>
-          <h2 class="text-2xl font-bold mt-3 mb-6 text-white">ผลการแข่งขัน</h2>
-
-          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 mb-6 space-y-4 text-left">
-            <div>
-              <p class="text-xs text-slate-400 uppercase">สถานที่จริงในรอบนี้:</p>
-              <p class="text-lg font-bold text-emerald-400">${data.location}</p>
-            </div>
-            <div class="border-t border-slate-800 pt-3">
-              <p class="text-xs text-slate-400 uppercase">สายลับที่แฝงตัวอยู่คือ:</p>
-              <p class="text-xl font-bold text-rose-500">🕵️‍♂️ ${spyPlayer ? spyPlayer.name : 'ไม่พบข้อมูล'}</p>
-            </div>
-          </div>
-
-          <button id="btn-back-lobby" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-3 rounded-xl transition shadow-lg shadow-emerald-600/20 mb-2">
-            กลับไปหน้าห้องรอ (เล่นต่อรอบใหม่)
-          </button>
-          <button id="btn-home" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium py-2.5 rounded-xl text-sm transition">
-            กลับหน้าแรก
-          </button>
-        </div>
-      `;
-
-      document.getElementById('btn-back-lobby').onclick = async () => {
-        if (state.isHost) {
-          const roomRef = doc(db, 'rooms', state.roomCode);
-          await updateDoc(roomRef, { status: 'waiting', location: '', spyId: '' });
-        }
-      };
-
-      document.getElementById('btn-home').onclick = () => {
-        if (unsubscribe) unsubscribe();
-        state.screen = 'home';
-        render();
-      };
+    function stopTimer() {
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
     }
 
-    render();
+    // Inject Location List initialization
+    (function initLocationsData() {
+      // Data is statically defined in LOCATIONS above
+    })();
+
   </script>
 </body>
 </html>
