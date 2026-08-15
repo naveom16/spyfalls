@@ -74,6 +74,16 @@
           สร้างห้องใหม่ (Create Room)
         </button>
 
+        <div id="rejoin-section" class="hidden">
+          <button
+            id="btn-rejoin-room"
+            class="w-full bg-gradient-to-r from-green-600 to-green-700 hover:from-green-500 hover:to-green-600 text-white font-bold py-3 px-4 rounded-xl shadow-lg transform transition active:scale-95"
+          >
+            เข้าร่วมห้องเดิม (Rejoin Room)
+          </button>
+          <p id="rejoin-room-code-display" class="text-center text-gray-400 text-sm mt-2"></p>
+        </div>
+
         <div id="firebase-warning" class="hidden bg-yellow-900/30 border border-yellow-600 text-yellow-200 text-xs p-3 rounded-xl text-center">
           <p class="font-medium mb-1"> Firebase ยังไม่พร้อมใช้งาน </p>
           <p class="text-yellow-300/80">กรุณาตั้งค่าโปรเจกต์ Firebase ของคุณตามขั้นตอนในคอมเมนต์</p>
@@ -181,12 +191,20 @@
             08:00
           </span>
         </div>
-        <button
-          id="btn-end-game"
-          class="bg-gray-700 hover:bg-gray-600 text-sm text-white font-medium py-2 px-4 rounded-lg transition"
-        >
-          โหวต / จบเกม
-        </button>
+        <div class="flex gap-2">
+          <button
+            id="btn-start-voting"
+            class="bg-yellow-600 hover:bg-yellow-500 text-sm text-white font-medium py-2 px-4 rounded-lg transition"
+          >
+            ขอโหวด
+          </button>
+          <button
+            id="btn-end-game"
+            class="bg-gray-700 hover:bg-gray-600 text-sm text-white font-medium py-2 px-4 rounded-lg transition"
+          >
+            โหวต / จบเกม
+          </button>
+        </div>
       </div>
 
       <!-- Secret Role Card -->
@@ -228,6 +246,23 @@
           <div id="playing-location-list" class="flex flex-wrap gap-2">
             <!-- Injected via JS -->
           </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIEW: VOTING -->
+  <div id="view-voting" class="hidden flex-grow flex-col p-4 md:p-8">
+    <div class="max-w-2xl w-full mx-auto space-y-6">
+      <div class="bg-gray-800 rounded-2xl p-6 border border-gray-700 shadow-xl">
+        <h3 class="text-xl font-bold mb-4 text-center">โหวดผู้เล่นที่คุณสงสัยว่าเป็นสายลับ</h3>
+        <p id="voting-status" class="text-gray-400 text-sm text-center mb-4"></p>
+        <ul id="voting-player-list" class="space-y-2 mb-6">
+          <!-- Players injected here via JS -->
+        </ul>
+        <div id="voting-results" class="hidden">
+          <h4 class="text-lg font-bold mb-3">ผลโหวด</h4>
+          <div id="voting-results-list" class="space-y-2"></div>
         </div>
       </div>
     </div>
@@ -324,6 +359,8 @@
     let currentRoomData = null;
     let unsubscribeRoom = null;
     let timerInterval = null;
+    let presenceInterval = null;
+    let hasTriggeredVotingEnd = false;
     let firebaseReady = false;
     const loadingStatus = document.getElementById('loading-status');
 
@@ -352,6 +389,7 @@
       home: document.getElementById('view-home'),
       lobby: document.getElementById('view-lobby'),
       playing: document.getElementById('view-playing'),
+      voting: document.getElementById('view-voting'),
       results: document.getElementById('view-results')
     };
 
@@ -360,6 +398,9 @@
         if(views[key]) views[key].classList.add('hidden');
       });
       if(views[viewName]) views[viewName].classList.remove('hidden');
+      if (viewName === 'home') {
+        setTimeout(checkRejoinAvailability, 100);
+      }
     }
 
     function updateFirebaseWarning() {
@@ -370,6 +411,11 @@
       } else {
         warnEl.classList.remove('hidden');
       }
+    }
+
+    // Check rejoin availability when home view is shown
+    function checkAndShowRejoin() {
+      checkRejoinAvailability();
     }
 
     // --- Error Handling ---
@@ -491,17 +537,22 @@
           hostId: uid,
           location: '',
           endTime: null,
+          votes: {},
+          votingActive: false,
           settings: { duration: 8 },
           players: {
             [uid]: {
               name: playerName,
               isSpy: false,
               role: '',
-              location: ''
+              location: '',
+              lastOnline: Date.now()
             }
           }
         });
         currentRoomCode = code;
+        localStorage.setItem('spyfall_last_room_code', code);
+        localStorage.setItem('spyfall_last_player_name', playerName);
         subscribeToRoom(code);
       } catch (err) {
         console.error("Create room error:", err);
@@ -533,11 +584,14 @@
             name: playerName,
             isSpy: false,
             role: '',
-            location: ''
+            location: '',
+            lastOnline: Date.now()
           }
         });
         
         currentRoomCode = code;
+        localStorage.setItem('spyfall_last_room_code', code);
+        localStorage.setItem('spyfall_last_player_name', playerName);
         subscribeToRoom(code);
       } catch (err) {
         console.error("Join room error:", err);
@@ -553,6 +607,8 @@
         unsubscribeRoom();
         unsubscribeRoom = null;
       }
+      stopPresenceUpdate();
+      hasTriggeredVotingEnd = false;
       currentRoomCode = '';
       currentRoomData = null;
       stopTimer();
@@ -589,13 +645,14 @@
       playerIds.forEach(id => {
         const p = currentRoomData.players[id];
         if (id === spyId) {
-          updatedPlayers[`players.${id}`] = { ...p, isSpy: true, role: 'Spy', location: 'Unknown' };
+          updatedPlayers[`players.${id}`] = { ...p, isSpy: true, role: 'Spy', location: 'Unknown', lastOnline: Date.now() };
         } else {
           updatedPlayers[`players.${id}`] = { 
             ...p, 
             isSpy: false, 
             role: rolesForLocation[roleIndex % rolesForLocation.length], 
-            location: randomLocation 
+            location: randomLocation,
+            lastOnline: Date.now()
           };
           roleIndex++;
         }
@@ -626,24 +683,30 @@
     document.getElementById('btn-end-game').addEventListener('click', async () => {
       if (!currentRoomCode || !db) return;
       const roomRef = doc(db, 'spyfall_rooms', currentRoomCode);
-      await updateDoc(roomRef, { state: 'results' });
+      await updateDoc(roomRef, { state: 'results', votingActive: false });
     });
+
+    document.getElementById('btn-start-voting').addEventListener('click', startVoting);
 
     document.getElementById('btn-play-again').addEventListener('click', async () => {
       if (!currentRoomCode || !db) return;
       const roomRef = doc(db, 'spyfall_rooms', currentRoomCode);
+      hasTriggeredVotingEnd = false;
       
       const resetPlayers = {};
       Object.keys(currentRoomData.players).forEach(id => {
         resetPlayers[`players.${id}.isSpy`] = false;
         resetPlayers[`players.${id}.role`] = '';
         resetPlayers[`players.${id}.location`] = '';
+        resetPlayers[`players.${id}.lastOnline`] = Date.now();
       });
 
       await updateDoc(roomRef, {
         state: 'lobby',
         location: '',
         endTime: null,
+        votes: {},
+        votingActive: false,
         ...resetPlayers
       });
     });
@@ -667,16 +730,23 @@
         document.getElementById('lobby-room-code').textContent = currentRoomCode;
         document.getElementById('lobby-player-count').textContent = `${playersList.length} คน`;
         
-        // Render player list
+        // Render player list with online status
         const ul = document.getElementById('lobby-player-list');
-        ul.innerHTML = playersList.map(p => `
-          <li class="flex items-center space-x-3 bg-gray-900 p-3 rounded-xl border border-gray-700">
-            <div class="w-8 h-8 rounded-full bg-gradient-to-br from-gray-700 to-gray-600 flex items-center justify-center font-bold text-sm">
-              ${p.name.charAt(0).toUpperCase()}
-            </div>
-            <span class="font-medium text-lg">${p.name} ${p.name === (myData ? myData.name : '') ? '(คุณ)' : ''}</span>
-          </li>
-        `).join('');
+        ul.innerHTML = playersList.map(p => {
+          const online = isUserOnline(p);
+          const isMe = p.name === (myData ? myData.name : '');
+          return `
+            <li class="flex items-center space-x-3 bg-gray-900 p-3 rounded-xl border border-gray-700">
+              <div class="w-8 h-8 rounded-full bg-gradient-to-br from-gray-700 to-gray-600 flex items-center justify-center font-bold text-sm">
+                ${p.name.charAt(0).toUpperCase()}
+              </div>
+              <span class="font-medium text-lg">${p.name} ${isMe ? '(คุณ)' : ''}</span>
+              <span class="text-xs px-2 py-0.5 rounded-full ${online ? 'bg-green-900/30 text-green-400' : 'bg-red-900/30 text-red-400'}">
+                ${online ? 'ออนไลน์' : 'ออฟไลน์'}
+              </span>
+            </li>
+          `;
+        }).join('');
 
         // Settings & Controls
         if (isHost) {
@@ -696,8 +766,88 @@
         }
       } 
       else if (state === 'playing') {
-        showView('playing');
-        startTimer();
+        if (currentRoomData.votingActive) {
+          stopTimer();
+          stopPresenceUpdate();
+          showView('voting');
+          const playersList = Object.values(currentRoomData.players);
+          const votes = currentRoomData.votes || {};
+          const totalPlayers = playersList.length;
+          const totalVotes = Object.keys(votes).length;
+          const neededVotes = Math.floor(totalPlayers / 2) + 1;
+          const hasVoted = votes[currentUser.uid];
+          const myData = currentRoomData.players[currentUser.uid];
+
+          const statusEl = document.getElementById('voting-status');
+          statusEl.textContent = `โหวตแล้ว: ${totalVotes} / ${totalPlayers} (ต้องการ ${neededVotes} โหวต)`;
+
+          const ul = document.getElementById('voting-player-list');
+          ul.innerHTML = playersList.map(p => {
+            const isMe = p.name === (myData ? myData.name : '');
+            const votedForMe = hasVoted && currentRoomData.players[hasVoted]?.name === p.name;
+            const playerId = Object.keys(currentRoomData.players).find(id => currentRoomData.players[id].name === p.name);
+            return `
+              <li class="flex items-center justify-between bg-gray-900 p-3 rounded-xl border ${isMe ? 'border-gray-600' : 'border-gray-700'}">
+                <div class="flex items-center space-x-3">
+                  <div class="w-8 h-8 rounded-full bg-gradient-to-br from-gray-700 to-gray-600 flex items-center justify-center font-bold text-sm">
+                    ${p.name.charAt(0).toUpperCase()}
+                  </div>
+                  <span class="font-medium text-lg">${p.name} ${isMe ? '(คุณ)' : ''}</span>
+                </div>
+                ${hasVoted ? '<span class="text-gray-500 text-sm">✓ โหวตแล้ว</span>' : `
+                  <button 
+                    onclick="window.submitVote('${playerId}')"
+                    class="bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium py-1.5 px-4 rounded-lg transition"
+                  >
+                    โหวต
+                  </button>
+                `}
+              </li>
+            `;
+          }).join('');
+
+          // Show results if enough votes
+          const resultsDiv = document.getElementById('voting-results');
+          const resultsList = document.getElementById('voting-results-list');
+          if (totalVotes >= neededVotes) {
+            resultsDiv.classList.remove('hidden');
+            const voteCounts = {};
+            Object.entries(votes).forEach(([voterId, targetId]) => {
+              voteCounts[targetId] = voteCounts[targetId] || [];
+              voteCounts[targetId].push(currentRoomData.players[voterId]?.name || 'Unknown');
+            });
+            resultsList.innerHTML = Object.entries(voteCounts).map(([targetId, voterNames]) => {
+              const targetName = currentRoomData.players[targetId]?.name || 'Unknown';
+              return `
+                <div class="bg-gray-900 p-3 rounded-xl border border-gray-700">
+                  <span class="font-bold text-lg">${targetName}</span>
+                  <span class="text-gray-400 text-sm"> - ${voterNames.length} โหวต</span>
+                  <div class="text-xs text-gray-500 mt-1">
+                    โหวตโดย: ${voterNames.map(n => n.toLowerCase()).join(', ')}
+                  </div>
+                </div>
+              `;
+            }).join('');
+
+            if (!hasTriggeredVotingEnd) {
+              hasTriggeredVotingEnd = true;
+              const roomRef = doc(db, 'spyfall_rooms', currentRoomCode);
+              updateDoc(roomRef, {
+                state: 'results',
+                votingActive: false
+              }).catch(err => {
+                console.error("Failed to end voting:", err);
+                hasTriggeredVotingEnd = false;
+              });
+            }
+          } else {
+            resultsDiv.classList.add('hidden');
+          }
+        } else {
+          showView('playing');
+          startTimer();
+          startPresenceUpdate();
+        }
 
         // Reveal card content
         const revealedDiv = document.getElementById('playing-card-revealed');
@@ -710,7 +860,7 @@
           `;
         } else {
           revealedDiv.innerHTML = `
-            <div class="absolute inset-0 bg-blue-900/20 border-2 border-blue-500 rounded-2xl flex flex-col items-center justify-center p-6">
+            <div class="absolute inset-0 bg-blue-900/20 border-2 border-blue-500 rounded-2xl flex flex-col items-center justify-center p-6 text-center">
               <p class="text-blue-300 text-sm font-medium uppercase tracking-widest mb-1">สถานที่ปัจจุบัน</p>
               <h2 class="text-3xl font-black text-white mb-4">${myData?.location || ''}</h2>
               <div class="h-px w-16 bg-blue-500/50 mb-4"></div>
@@ -720,13 +870,17 @@
           `;
         }
 
-        // Generate Players Reference
+        // Generate Players Reference with online status
         const myName = myData ? myData.name : '';
-        document.getElementById('playing-player-list').innerHTML = playersList.map(p => `
-          <span class="px-3 py-1.5 rounded-lg text-sm font-medium ${p.name === myName ? 'bg-gray-700 text-gray-300' : 'bg-gray-900 border border-gray-700'}">
-            ${p.name} ${p.name === myName ? '(คุณ)' : ''}
-          </span>
-        `).join('');
+        document.getElementById('playing-player-list').innerHTML = playersList.map(p => {
+          const online = isUserOnline(p);
+          return `
+            <span class="px-3 py-1.5 rounded-lg text-sm font-medium ${p.name === myName ? 'bg-gray-700 text-gray-300' : 'bg-gray-900 border border-gray-700'}">
+              ${p.name} ${p.name === myName ? '(คุณ)' : ''} 
+              <span class="text-xs ${online ? 'text-green-400' : 'text-red-400'}">${online ? '🟢' : '🔴'}</span>
+            </span>
+          `;
+        }).join('');
 
         // Generate Locations Reference
         document.getElementById('playing-location-list').innerHTML = Object.keys(LOCATIONS).map(loc => `
@@ -738,6 +892,7 @@
       else if (state === 'results') {
         showView('results');
         stopTimer();
+        stopPresenceUpdate();
         
         const spyPlayer = playersList.find(p => p.isSpy);
         document.getElementById('results-location').textContent = currentRoomData.location;
@@ -787,6 +942,104 @@
         timerInterval = null;
       }
     }
+
+    // --- Presence / Online Status ---
+    function startPresenceUpdate() {
+      stopPresenceUpdate();
+      presenceInterval = setInterval(() => {
+        if (!currentRoomCode || !db || !currentUser) return;
+        const roomRef = doc(db, 'spyfall_rooms', currentRoomCode);
+        updateDoc(roomRef, {
+          [`players.${currentUser.uid}.lastOnline`]: Date.now()
+        }).catch(err => console.error("Presence update error:", err));
+      }, 5000);
+    }
+
+    function stopPresenceUpdate() {
+      if (presenceInterval) {
+        clearInterval(presenceInterval);
+        presenceInterval = null;
+      }
+    }
+
+    // --- Rejoin System ---
+    function checkRejoinAvailability() {
+      const lastRoomCode = localStorage.getItem('spyfall_last_room_code');
+      const lastPlayerName = localStorage.getItem('spyfall_last_player_name');
+      const rejoinSection = document.getElementById('rejoin-section');
+      const rejoinCodeDisplay = document.getElementById('rejoin-room-code-display');
+      
+      if (lastRoomCode && lastPlayerName) {
+        rejoinSection.classList.remove('hidden');
+        rejoinCodeDisplay.textContent = `รหัสห้อง: ${lastRoomCode}`;
+        document.getElementById('input-player-name').value = lastPlayerName;
+      } else {
+        rejoinSection.classList.add('hidden');
+      }
+    }
+
+    document.getElementById('btn-rejoin-room').addEventListener('click', async () => {
+      const playerName = document.getElementById('input-player-name').value.trim();
+      const code = localStorage.getItem('spyfall_last_room_code');
+      
+      if (!playerName) return showError("กรุณาใส่ชื่อของคุณ");
+      if (!code) return showError("ไม่พบรหัสห้องเดิม");
+      if (!db) return showError("ระบบฐานข้อมูลยังไม่พร้อมใช้งาน");
+
+      const roomRef = doc(db, 'spyfall_rooms', code);
+      try {
+        const docSnap = await getDoc(roomRef);
+        if (!docSnap.exists()) {
+          localStorage.removeItem('spyfall_last_room_code');
+          localStorage.removeItem('spyfall_last_player_name');
+          return showError("ไม่พบห้องนี้ หรือห้องถูกลบไปแล้ว");
+        }
+
+        const uid = currentUser ? currentUser.uid : localUserId;
+        await updateDoc(roomRef, {
+          [`players.${uid}`]: {
+            name: playerName,
+            isSpy: false,
+            role: '',
+            location: '',
+            lastOnline: Date.now()
+          }
+        });
+
+        currentRoomCode = code;
+        subscribeToRoom(code);
+      } catch (err) {
+        console.error("Rejoin room error:", err);
+        showError("เข้าร่วมห้องไม่สำเร็จ (" + (err.code || 'unknown') + "): " + (err.message || "เกิดข้อผิดพลาด"));
+      }
+    });
+
+    // --- Voting System ---
+    function startVoting() {
+      if (!currentRoomCode || !db) return;
+      const roomRef = doc(db, 'spyfall_rooms', currentRoomCode);
+      updateDoc(roomRef, {
+        'votes': {},
+        'votingActive': true
+      }).catch(err => showError("เริ่มการโหวตไม่สำเร็จ"));
+    }
+
+    function submitVote(targetId) {
+      if (!currentRoomCode || !db || !currentUser) return;
+      const roomRef = doc(db, 'spyfall_rooms', currentRoomCode);
+      updateDoc(roomRef, {
+        [`votes.${currentUser.uid}`]: targetId
+      }).catch(err => showError("โหวตไม่สำเร็จ"));
+    }
+
+    function isUserOnline(player) {
+      if (!player.lastOnline) return false;
+      return (Date.now() - player.lastOnline) < 120000;
+    }
+
+    window.submitVote = function(targetId) {
+      submitVote(targetId);
+    };
 
     // Inject Location List initialization
     (function initLocationsData() {
