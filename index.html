@@ -40,7 +40,10 @@
 
   <!-- VIEW: LOADING -->
   <div id="view-loading" class="flex-grow flex items-center justify-center">
-    <div class="animate-pulse text-2xl font-bold tracking-widest text-red-500">LOADING...</div>
+    <div class="text-center">
+      <div class="animate-pulse text-2xl font-bold tracking-widest text-red-500 mb-4">LOADING...</div>
+      <p id="loading-status" class="text-gray-500 text-sm">กำลังเชื่อมต่อกับ Firebase...</p>
+    </div>
   </div>
 
   <!-- VIEW: HOME -->
@@ -51,9 +54,6 @@
           SPYFALL
         </h1>
         <p class="text-gray-400 font-light">ค้นหาสายลับที่ซ่อนตัวอยู่ หรือเนียนไปกับพวกเขา</p>
-        <div id="mode-badge" class="mt-2 inline-block px-3 py-1 rounded-full text-xs font-semibold bg-blue-500/20 text-blue-400 border border-blue-500/30">
-          โหมดผู้เล่นหลายคน (Online & Local Sync)
-        </div>
       </div>
 
       <div class="space-y-6">
@@ -73,6 +73,11 @@
         >
           สร้างห้องใหม่ (Create Room)
         </button>
+
+        <div id="firebase-warning" class="hidden bg-yellow-900/30 border border-yellow-600 text-yellow-200 text-xs p-3 rounded-xl text-center">
+          <p class="font-medium mb-1"> Firebase ยังไม่พร้อมใช้งาน </p>
+          <p class="text-yellow-300/80">กรุณาตั้งค่าโปรเจกต์ Firebase ของคุณตามขั้นตอนในคอมเมนต์</p>
+        </div>
 
         <div class="relative flex items-center py-2">
           <div class="flex-grow border-t border-gray-700"></div>
@@ -273,12 +278,26 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, setDoc, getDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc, updateDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-    // --- Configurations & State ---
-    const appId = typeof __app_id !== 'undefined' ? __app_id : 'my-spyfall-game'; 
-    
+    // --- Firebase Configuration ---
+    // วิธีตั้งค่า Firebase (Setup Firebase):
+    // 1. สร้างโปรเจกต์ที่ https://console.firebase.google.com
+    // 2. เปิดใช้งาน "Anonymous" ใน Authentication > Sign-in method
+    // 3. สร้าง Firestore Database (Firestore > Create database > Start in test mode)
+    //    หมายเหตุ: อย่าใช้ "Realtime Database" แทน Firestore! ตรวจสอบว่าไปที่ Firestore > Rules ไม่ใช่ Realtime Database > Rules
+    // 4. ไปที่ Project Settings > Your Apps > Web app คัดลอก Firebase config
+    // 5. แทนที่ค่าใน firebaseConfig ด้านล่อ หรือใช้ __firebase_config หาก deploy ผ่าน PartyKit
+    // 6. ตั้งค่า Firestore Security Rules ไปที่ Firestore > Rules (ไม่ใช่ Realtime Database > Rules):
+    //    rules_version = '2';
+    //    service cloud.firestore {
+    //      match /databases/{database}/documents {
+    //        match /spyfall_rooms/{roomCode} {
+    //          allow read, write: if request.auth != null;
+    //        }
+    //      }
+    //    }
     let firebaseConfig = {};
     if (typeof __firebase_config !== 'undefined') {
       try {
@@ -286,6 +305,17 @@
       } catch (e) {
         console.error("Error parsing firebase config", e);
       }
+    } else {
+      firebaseConfig = {
+        apiKey: "AIzaSyBU2xyHPIMQvFF7ppLOIXfLmLMC6ZJQCu0",
+        authDomain: "friendspyfall.firebaseapp.com",
+        databaseURL: "https://friendspyfall-default-rtdb.asia-southeast1.firebasedatabase.app",
+        projectId: "friendspyfall",
+        storageBucket: "friendspyfall.firebasestorage.app",
+        messagingSenderId: "423190085969",
+        appId: "1:423190085969:web:15a1582e719fab8bea1370",
+        measurementId: "G-3GK05SYNR3"
+      };
     }
 
     let app, db, auth;
@@ -294,8 +324,8 @@
     let currentRoomData = null;
     let unsubscribeRoom = null;
     let timerInterval = null;
-    let isLocalMode = false;
-    let localChannel = null;
+    let firebaseReady = false;
+    const loadingStatus = document.getElementById('loading-status');
 
     const LOCATIONS = {
       "เครื่องบิน (Airplane)": ["ผู้โดยสารชั้นเฟิร์สคลาส", "ตำรวจอากาศ", "ช่างเครื่อง", "แอร์โฮสเตส", "นักบินผู้ช่วย", "กัปตัน", "ผู้โดยสารชั้นประหยัด"],
@@ -332,6 +362,16 @@
       if(views[viewName]) views[viewName].classList.remove('hidden');
     }
 
+    function updateFirebaseWarning() {
+      const warnEl = document.getElementById('firebase-warning');
+      if (!warnEl) return;
+      if (firebaseReady && db) {
+        warnEl.classList.add('hidden');
+      } else {
+        warnEl.classList.remove('hidden');
+      }
+    }
+
     // --- Error Handling ---
     let errorTimeout;
     function showError(msg) {
@@ -354,135 +394,54 @@
     }
     currentUser = { uid: localUserId };
 
-    // --- Unified Sync Manager (Firestore or LocalStorage + BroadcastChannel) ---
-    try {
-      if (Object.keys(firebaseConfig).length > 0 && firebaseConfig.apiKey) {
+    // --- Initialize Firebase & Auth ---
+    if (Object.keys(firebaseConfig).length > 0 && firebaseConfig.apiKey) {
+      try {
         app = initializeApp(firebaseConfig);
         db = getFirestore(app);
         auth = getAuth(app);
-      }
-    } catch (e) {
-      console.warn("Firebase initialization failed, falling back to local mode", e);
-    }
 
-    if (!db) {
-      isLocalMode = true;
-      console.log("ใช้ Local & BroadcastChannel Sync Mode (ทำงานได้ทุกเครื่อง/ทุกแท็บโดยไม่ต้องใช้ Firebase)");
-      document.getElementById('mode-badge').textContent = "โหมดซิงค์ท้องถิ่น (Local & Tab Sync)";
-      
-      try {
-        localChannel = new BroadcastChannel('spyfall_channel_' + appId);
-        localChannel.onmessage = (event) => {
-          const { code, data } = event.data;
-          if (code === currentRoomCode && currentRoomDataCallback) {
-            currentRoomDataCallback(data);
-          }
-        };
-      } catch (e) {
-        console.warn("BroadcastChannel not supported", e);
-      }
-    }
+        if (loadingStatus) loadingStatus.textContent = "กำลังเข้าสู่ระบบ Firebase...";
 
-    let currentRoomDataCallback = null;
-
-    async function dbSetRoom(code, data) {
-      if (!isLocalMode && db) {
-        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'spyfall_rooms', code);
-        await setDoc(roomRef, data);
-      } else {
-        localStorage.setItem('spyfall_room_' + code, JSON.stringify(data));
-        if (localChannel) {
-          localChannel.postMessage({ code, data });
-        }
-      }
-    }
-
-    async function dbGetRoom(code) {
-      if (!isLocalMode && db) {
-        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'spyfall_rooms', code);
-        const snap = await getDoc(roomRef);
-        return snap.exists() ? snap.data() : null;
-      } else {
-        const raw = localStorage.getItem('spyfall_room_' + code);
-        return raw ? JSON.parse(raw) : null;
-      }
-    }
-
-    async function dbUpdateRoom(code, updates) {
-      if (!isLocalMode && db) {
-        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'spyfall_rooms', code);
-        await updateDoc(roomRef, updates);
-      } else {
-        const current = await dbGetRoom(code);
-        if (!current) throw new Error("Room not found");
-        
-        for (const [key, value] of Object.entries(updates)) {
-          if (key.includes('.')) {
-            const parts = key.split('.');
-            let obj = current;
-            for (let i = 0; i < parts.length - 1; i++) {
-              if (!obj[parts[i]]) obj[parts[i]] = {};
-              obj = obj[parts[i]];
+        const initAuth = async () => {
+          try {
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+              const userCredential = await signInWithCustomToken(auth, __initial_auth_token);
+              currentUser = userCredential.user;
+              firebaseReady = true;
+              console.log("Firebase auth (custom token) succeeded");
+              if (loadingStatus) loadingStatus.textContent = "พร้อมแล้ว!";
+            } else {
+              const userCredential = await signInAnonymously(auth);
+              currentUser = userCredential.user;
+              firebaseReady = true;
+              console.log("Firebase anonymous auth succeeded");
+              if (loadingStatus) loadingStatus.textContent = "พร้อมแล้ว!";
             }
-            obj[parts[parts.length - 1]] = value;
-          } else {
-            current[key] = value;
+          } catch (err) {
+            console.error("Authentication error:", err);
+            showError("เข้าสู่ระบบ Firebase ไม่สำเร็จ (" + (err.code || 'unknown') + "): ใช้โหมดออฟฟไลน์แทน");
+            currentUser = { uid: localUserId };
+            firebaseReady = false;
+            if (loadingStatus) loadingStatus.textContent = "ใช้โหมดออฟฟไลน์แทน Firebase";
           }
-        }
-        localStorage.setItem('spyfall_room_' + code, JSON.stringify(current));
-        if (localChannel) {
-          localChannel.postMessage({ code, data: current });
-        }
-      }
-    }
-
-    function subscribeRoom(code, callback) {
-      currentRoomDataCallback = callback;
-      if (!isLocalMode && db) {
-        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'spyfall_rooms', code);
-        return onSnapshot(roomRef, (docSnap) => {
-          if (docSnap.exists()) {
-            callback(docSnap.data());
-          } else {
-            callback(null);
-          }
-        }, (err) => {
-          console.error("Snapshot error", err);
-          callback(null);
-        });
-      } else {
-        const interval = setInterval(async () => {
-          const data = await dbGetRoom(code);
-          callback(data);
-        }, 800);
-        
-        dbGetRoom(code).then(callback);
-
-        return () => {
-          clearInterval(interval);
-          currentRoomDataCallback = null;
+          showView('home');
+          updateFirebaseWarning();
         };
+        initAuth();
+      } catch (err) {
+        console.error("Firebase initialization error:", err);
+        showError("เริ่มต้น Firebase ไม่สำเร็จ: " + (err.message || "เกิดข้อผิดพลาด"));
+        firebaseReady = false;
+        db = null;
+        showView('home');
+        updateFirebaseWarning();
       }
-    }
-
-    // --- Initialize Auth ---
-    const initAuth = async () => {
-      if (!isLocalMode && auth) {
-        try {
-          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-            const userCredential = await signInWithCustomToken(auth, __initial_auth_token);
-            currentUser = userCredential.user;
-          } else {
-            const userCredential = await signInAnonymously(auth);
-            currentUser = userCredential.user;
-          }
-        } catch (err) {
-          console.error("Authentication error:", err);
-        }
-      }
+    } else {
+      console.warn("ไม่พบการตั้งค่า Firebase: ระบบจะทำงานแบบ Offline/Demo เท่านั้น");
       showView('home');
-    };
-    initAuth();
+      updateFirebaseWarning();
+    }
 
     // --- Game Logic ---
     function generateRoomCode() {
@@ -495,16 +454,24 @@
     }
 
     function subscribeToRoom(code) {
+      if (!db) {
+        showError("ฐานข้อมูลไม่พร้อม ไม่สามารถติดตามห้องได้");
+        return;
+      }
       if (unsubscribeRoom) unsubscribeRoom();
       
-      unsubscribeRoom = subscribeRoom(code, (roomData) => {
-        if (roomData) {
-          currentRoomData = roomData;
+      const roomRef = doc(db, 'spyfall_rooms', code);
+      unsubscribeRoom = onSnapshot(roomRef, (docSnap) => {
+        if (docSnap.exists()) {
+          currentRoomData = docSnap.data();
           updateUIBasedOnRoomState();
         } else {
           showError("ไม่พบห้องนี้ หรือห้องถูกลบไปแล้ว");
           leaveRoom();
         }
+      }, (error) => {
+        console.error("Error fetching room:", error);
+        showError("เกิดข้อผิดพลาดในการดึงข้อมูลห้อง");
       });
     }
 
@@ -512,12 +479,14 @@
     document.getElementById('btn-create-room').addEventListener('click', async () => {
       const playerName = document.getElementById('input-player-name').value.trim();
       if (!playerName) return showError("กรุณาใส่ชื่อของคุณ");
+      if (!db) return showError("ระบบฐานข้อมูลยังไม่พร้อมใช้งาน");
 
       const code = generateRoomCode();
+      const roomRef = doc(db, 'spyfall_rooms', code);
       const uid = currentUser ? currentUser.uid : localUserId;
       
       try {
-        await dbSetRoom(code, {
+        await setDoc(roomRef, {
           state: 'lobby',
           hostId: uid,
           location: '',
@@ -536,7 +505,7 @@
         subscribeToRoom(code);
       } catch (err) {
         console.error("Create room error:", err);
-        showError("สร้างห้องไม่สำเร็จ: " + (err.message || "เกิดข้อผิดพลาด"));
+        showError("สร้างห้องไม่สำเร็จ (" + (err.code || 'unknown') + "): " + (err.message || "เกิดข้อผิดพลาด"));
       }
     });
 
@@ -547,17 +516,19 @@
       
       if (!playerName) return showError("กรุณาใส่ชื่อของคุณ");
       if (!code) return showError("กรุณาใส่รหัสห้อง");
+      if (!db) return showError("ระบบฐานข้อมูลยังไม่พร้อมใช้งาน");
 
+      const roomRef = doc(db, 'spyfall_rooms', code);
       try {
-        const roomData = await dbGetRoom(code);
-        if (!roomData) return showError("ไม่พบห้องที่ค้นหา");
+        const docSnap = await getDoc(roomRef);
+        if (!docSnap.exists()) return showError("ไม่พบห้องที่ค้นหา");
         
-        if (roomData.state !== 'lobby') {
+        if (docSnap.data().state !== 'lobby') {
           return showError("เกมในห้องนี้เริ่มไปแล้ว!");
         }
 
         const uid = currentUser ? currentUser.uid : localUserId;
-        await dbUpdateRoom(code, {
+        await updateDoc(roomRef, {
           [`players.${uid}`]: {
             name: playerName,
             isSpy: false,
@@ -570,7 +541,7 @@
         subscribeToRoom(code);
       } catch (err) {
         console.error("Join room error:", err);
-        showError("เข้าร่วมห้องไม่สำเร็จ: " + (err.message || "เกิดข้อผิดพลาด"));
+        showError("เข้าร่วมห้องไม่สำเร็จ (" + (err.code || 'unknown') + "): " + (err.message || "เกิดข้อผิดพลาด"));
       }
     });
 
@@ -586,22 +557,28 @@
       currentRoomData = null;
       stopTimer();
       showView('home');
+      updateFirebaseWarning();
     }
 
     document.getElementById('lobby-settings-duration').addEventListener('change', async (e) => {
-      if (!currentRoomCode) return;
-      await dbUpdateRoom(currentRoomCode, { 'settings.duration': parseInt(e.target.value) });
+      if (!currentRoomCode || !db) return;
+      const roomRef = doc(db, 'spyfall_rooms', currentRoomCode);
+      await updateDoc(roomRef, { 'settings.duration': parseInt(e.target.value) });
     });
 
     document.getElementById('btn-start-game').addEventListener('click', async () => {
-      if (!currentRoomData || !currentUser) return;
+      if (!currentRoomData || !currentUser || !db) return;
       const playerIds = Object.keys(currentRoomData.players);
-      if (playerIds.length < 3) return showError("ต้องมีผู้เล่นอย่างน้อย 3 คนถึงจะเริ่มเกมได้");
+      if (playerIds.length < 2) return showError("ต้องมีผู้เล่นอย่างน้อย 3 คนถึงจะเริ่มเกมได้");
+      // เปลี่ยนค่าจาก 3 เป็นจำนวนผู้เล่นขั้นต่ำที่ต้องการ (เช่น < 2 สำหรับ 2 คน)
 
       const locationsList = Object.keys(LOCATIONS);
       const randomLocation = locationsList[Math.floor(Math.random() * locationsList.length)];
       const rolesForLocation = [...LOCATIONS[randomLocation]];
-      rolesForLocation.sort(() => Math.random() - 0.5);
+      for (let i = rolesForLocation.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [rolesForLocation[i], rolesForLocation[j]] = [rolesForLocation[j], rolesForLocation[i]];
+      }
 
       const spyIndex = Math.floor(Math.random() * playerIds.length);
       const spyId = playerIds[spyIndex];
@@ -624,17 +601,19 @@
         }
       });
 
+      const roomRef = doc(db, 'spyfall_rooms', currentRoomCode);
       const duration = currentRoomData.settings?.duration || 8;
       const endTime = Date.now() + (duration * 60 * 1000);
 
       try {
-        await dbUpdateRoom(currentRoomCode, {
+        await updateDoc(roomRef, {
           state: 'playing',
           location: randomLocation,
           endTime: endTime,
           ...updatedPlayers
         });
         
+        // Reset card flip
         const cardInner = document.getElementById('playing-card-inner');
         if(cardInner.classList.contains('rotate-y-180')) {
           cardInner.classList.remove('rotate-y-180');
@@ -645,12 +624,14 @@
     });
 
     document.getElementById('btn-end-game').addEventListener('click', async () => {
-      if (!currentRoomCode) return;
-      await dbUpdateRoom(currentRoomCode, { state: 'results' });
+      if (!currentRoomCode || !db) return;
+      const roomRef = doc(db, 'spyfall_rooms', currentRoomCode);
+      await updateDoc(roomRef, { state: 'results' });
     });
 
     document.getElementById('btn-play-again').addEventListener('click', async () => {
-      if (!currentRoomCode) return;
+      if (!currentRoomCode || !db) return;
+      const roomRef = doc(db, 'spyfall_rooms', currentRoomCode);
       
       const resetPlayers = {};
       Object.keys(currentRoomData.players).forEach(id => {
@@ -659,7 +640,7 @@
         resetPlayers[`players.${id}.location`] = '';
       });
 
-      await dbUpdateRoom(currentRoomCode, {
+      await updateDoc(roomRef, {
         state: 'lobby',
         location: '',
         endTime: null,
@@ -686,6 +667,7 @@
         document.getElementById('lobby-room-code').textContent = currentRoomCode;
         document.getElementById('lobby-player-count').textContent = `${playersList.length} คน`;
         
+        // Render player list
         const ul = document.getElementById('lobby-player-list');
         ul.innerHTML = playersList.map(p => `
           <li class="flex items-center space-x-3 bg-gray-900 p-3 rounded-xl border border-gray-700">
@@ -696,6 +678,7 @@
           </li>
         `).join('');
 
+        // Settings & Controls
         if (isHost) {
           document.getElementById('lobby-settings-duration').classList.remove('hidden');
           document.getElementById('lobby-settings-duration').value = currentRoomData.settings?.duration || 8;
@@ -716,6 +699,7 @@
         showView('playing');
         startTimer();
 
+        // Reveal card content
         const revealedDiv = document.getElementById('playing-card-revealed');
         if (myData?.isSpy) {
           revealedDiv.innerHTML = `
@@ -736,6 +720,7 @@
           `;
         }
 
+        // Generate Players Reference
         const myName = myData ? myData.name : '';
         document.getElementById('playing-player-list').innerHTML = playersList.map(p => `
           <span class="px-3 py-1.5 rounded-lg text-sm font-medium ${p.name === myName ? 'bg-gray-700 text-gray-300' : 'bg-gray-900 border border-gray-700'}">
@@ -743,6 +728,7 @@
           </span>
         `).join('');
 
+        // Generate Locations Reference
         document.getElementById('playing-location-list').innerHTML = Object.keys(LOCATIONS).map(loc => `
           <span class="bg-gray-900 border border-gray-700 px-2 py-1 rounded-md text-xs text-gray-300">
             ${loc}
@@ -791,7 +777,7 @@
         }
       };
       
-      tick();
+      tick(); // run immediately
       timerInterval = setInterval(tick, 1000);
     }
 
@@ -801,6 +787,11 @@
         timerInterval = null;
       }
     }
+
+    // Inject Location List initialization
+    (function initLocationsData() {
+      // Data is statically defined in LOCATIONS above
+    })();
 
   </script>
 </body>
